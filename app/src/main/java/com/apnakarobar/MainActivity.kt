@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -353,7 +355,12 @@ private fun ApnaKarobarApp() {
                             MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
                         }.onSuccess {
                             mapInitializationError = null
-                            mapLoadMessage = "Map load ho raha hai..."
+                            mapLoadMessage = "Map view tayar ho raha hai; server response abhi confirm nahi hua."
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                if (mapLoadMessage == "Map view tayar ho raha hai; server response abhi confirm nahi hua.") {
+                                    mapLoadMessage = "MapLibre ne 10 seconds mein map loading request start nahi ki. Is liye internet usage 0 hai."
+                                }
+                            }, 10_000)
                             showMap = true
                             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -413,6 +420,7 @@ private fun ApnaKarobarApp() {
                             MapPanel(
                                 shops = nearbyShops,
                                 onMapError = { message -> mapLoadMessage = "Map error: $message" },
+                                onMapRequestStarted = { mapLoadMessage = "Map server se data request shuru ho gayi hai..." },
                                 onStyleLoaded = { mapLoadMessage = null },
                                 currentLocation = currentLocation,
                                 onBoundsChanged = { visibleMapBounds = it },
@@ -877,6 +885,7 @@ private fun TransactionEntryDialog(
 private fun MapPanel(
     shops: List<Shop>,
     onMapError: (String) -> Unit,
+    onMapRequestStarted: () -> Unit,
     onStyleLoaded: () -> Unit,
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
@@ -893,6 +902,7 @@ private fun MapPanel(
             MapView(viewContext).also { view ->
                 mapView = view
                 view.onCreate(Bundle())
+                view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
                 view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
                 // Compose may create this MapView after the Activity is already
                 // STARTED/RESUMED. Lifecycle observers do not replay old events.
