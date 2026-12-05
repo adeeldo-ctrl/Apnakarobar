@@ -902,11 +902,14 @@ private fun MapPanel(
             MapView(viewContext).also { view ->
                 mapView = view
                 view.onCreate(Bundle())
+                // AndroidView's factory runs after the Activity may already be
+                // RESUMED. Start MapView now so getMapAsync can initialize its
+                // renderer; the observer below handles only later transitions.
+                val initialState = lifecycleOwner.lifecycle.currentState
+                if (initialState.isAtLeast(Lifecycle.State.STARTED)) view.onStart()
+                if (initialState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume()
                 view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
                 view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
-                // MapView lifecycle is driven only by the observer below.
-                // Adding that observer to an already-resumed Activity dispatches
-                // the current lifecycle state; manual replay here caused duplicates.
                 view.getMapAsync { map ->
                     map.cameraPosition = CameraPosition.Builder()
                         .target(currentLocation ?: LatLng(24.8607, 67.0011))
@@ -975,8 +978,17 @@ private fun MapPanel(
                 else -> Unit
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
+        // LifecycleRegistry replays the current state synchronously from
+        // addObserver(). The factory already applied that initial state, so
+        // ignore only this registration replay to avoid duplicate callbacks.
+        var registeringObserver = true
+        val guardedObserver = LifecycleEventObserver { owner, event ->
+            if (!registeringObserver) observer.onStateChanged(owner, event)
+        }
+        lifecycleOwner.lifecycle.addObserver(guardedObserver)
+        registeringObserver = false
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(guardedObserver)
             lifecycleOwner.lifecycle.removeObserver(observer)
             destroyMapViewOnce()
             mapView = null
