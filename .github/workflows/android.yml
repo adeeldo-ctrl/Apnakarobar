@@ -2,7 +2,7 @@ name: Android Map Emulator Verification
 
 concurrency:
   group: android-map-emulator-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 on:
   push:
@@ -35,4 +35,17 @@ jobs:
           script: |
             adb shell pm grant com.apnakarobar android.permission.ACCESS_COARSE_LOCATION
             adb shell pm grant com.apnakarobar android.permission.ACCESS_FINE_LOCATION
+            set +e
             gradle :app:connectedDebugAndroidTest
+            TEST_EXIT=$?
+            adb exec-out screencap -p > map-emulator-screen.png
+            exit $TEST_EXIT
+      - name: Upload emulator screenshot and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-emulator-diagnostics
+          path: |
+            map-emulator-screen.png
+            app/build/reports/androidTests/connected/
+          if-no-files-found: warn
