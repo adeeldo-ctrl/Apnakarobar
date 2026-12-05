@@ -129,7 +129,24 @@ class ShopDatabase(context: Context) :
                     put("total_paid", item.optDouble("totalPaid", 0.0))
                     put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
                 }
-                db.insertWithOnConflict("shops", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                // Merge by shop identity rather than numeric row ID. This avoids
+                // overwriting an unrelated local shop whose ID happens to match.
+                val existingId = db.query(
+                    "shops",
+                    arrayOf("id"),
+                    "name = ? AND latitude = ? AND longitude = ?",
+                    arrayOf(item.optString("name"), item.getDouble("latitude").toString(), item.getDouble("longitude").toString()),
+                    null, null, null, "1"
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else null
+                }
+                if (existingId != null) {
+                    values.remove("id")
+                    db.update("shops", values, "id = ?", arrayOf(existingId.toString()))
+                } else {
+                    values.remove("id")
+                    db.insertOrThrow("shops", null, values)
+                }
             }
             db.setTransactionSuccessful()
         } finally {
