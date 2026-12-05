@@ -265,8 +265,6 @@ private fun ApnaKarobarApp() {
                 selectedPoint = LatLng(location.latitude, location.longitude)
                 currentLocation = LatLng(location.latitude, location.longitude)
                 locationMessage = "Current location selected"
-                activeScreen = "map"
-                showMap = true
             } else {
                 locationMessage = "Location nahi mili. GPS on karke dobara try karein."
             }
