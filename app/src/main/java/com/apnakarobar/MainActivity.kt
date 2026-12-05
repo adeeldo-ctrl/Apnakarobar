@@ -67,6 +67,7 @@ import com.apnakarobar.data.BackupManager
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
 import com.apnakarobar.data.ShopTransaction
+import com.apnakarobar.data.Product
 import com.apnakarobar.data.OfflineMapDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -137,6 +138,8 @@ private fun ApnaKarobarApp() {
     var offlineMapStatus by remember { mutableStateOf("Offline map: current area download karein") }
     var offlineMapDownloading by remember { mutableStateOf(false) }
     var photoStatus by remember { mutableStateOf("") }
+    var products by remember { mutableStateOf(emptyList<Product>()) }
+    var showInventory by remember { mutableStateOf(false) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -147,7 +150,11 @@ private fun ApnaKarobarApp() {
         shops = withContext(Dispatchers.IO) { database.getShops() }
     }
 
-    LaunchedEffect(Unit) { refreshShops() }
+    suspend fun refreshProducts() {
+        products = withContext(Dispatchers.IO) { database.getProducts() }
+    }
+
+    LaunchedEffect(Unit) { refreshShops(); refreshProducts() }
 
     suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
         val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
@@ -321,6 +328,10 @@ private fun ApnaKarobarApp() {
                     }, modifier = Modifier.weight(1f)) { Text("Restore backup") }
                 }
                 OutlinedButton(
+                    onClick = { showInventory = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Products & Inventory  •  ${products.size} products  •  ${products.count { it.isLowStock }} low stock") }
+                OutlinedButton(
                     onClick = {
                         val bounds = visibleMapBounds
                         if (bounds == null) {
@@ -397,6 +408,29 @@ private fun ApnaKarobarApp() {
                 }
             }
         }
+    }
+
+    if (showInventory) {
+        InventoryDialog(
+            products = products,
+            onDismiss = { showInventory = false },
+            onSaveProduct = { product ->
+                scope.launch {
+                    val result = runCatching { withContext(Dispatchers.IO) { database.saveProduct(product) } }
+                    if (result.isSuccess) refreshProducts()
+                    else locationMessage = "Product save nahi hua: ${result.exceptionOrNull()?.message}"
+                }
+            },
+            onAdjustStock = { productId, quantity, type, note ->
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) { database.adjustStock(productId, quantity, type, note) }
+                    }
+                    if (result.isSuccess) refreshProducts()
+                    else locationMessage = "Stock update nahi hua: ${result.exceptionOrNull()?.message}"
+                }
+            }
+        )
     }
 
     if (showShopDetails && selectedShop != null) {
@@ -858,4 +892,128 @@ private fun getLastKnownLocation(context: android.content.Context): Location? {
     return providers.mapNotNull { provider ->
         runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
     }.maxByOrNull { it.time }
+}
+
+
+@Composable
+private fun InventoryDialog(
+    products: List<Product>,
+    onDismiss: () -> Unit,
+    onSaveProduct: (Product) -> Unit,
+    onAdjustStock: (Long, Double, String, String) -> Unit
+) {
+    var showProductForm by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Product?>(null) }
+    var stockTarget by remember { mutableStateOf<Product?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Products & Inventory") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("\${products.size} products  •  \${products.count { it.isLowStock }} low stock")
+                Button(onClick = { editing = null; showProductForm = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Add product")
+                }
+                if (products.isEmpty()) Text("Abhi product catalogue khali hai.")
+                else LazyColumn(modifier = Modifier.height(360.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(products, key = { it.id }) { product ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(product.name, style = MaterialTheme.typography.titleSmall)
+                                Text("SKU: \${product.sku.ifBlank { "—" }}  •  \${product.stockQuantity} \${product.unit}",
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text("Purchase Rs \${product.purchasePrice}  |  Sale Rs \${product.salePrice}",
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text(if (product.isLowStock) "LOW STOCK (minimum \${product.lowStockLevel})" else "Stock available",
+                                    color = if (product.isLowStock) Color(0xFFB45309) else Color(0xFF16784A),
+                                    style = MaterialTheme.typography.labelSmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { editing = product; showProductForm = true }) { Text("Edit") }
+                                    Button(onClick = { stockTarget = product }) { Text("Stock in/out") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { OutlinedButton(onClick = onDismiss) { Text("Close") } }
+    )
+    if (showProductForm) {
+        ProductFormDialog(product = editing, onDismiss = { showProductForm = false },
+            onSave = { product -> onSaveProduct(product); showProductForm = false })
+    }
+    if (stockTarget != null) {
+        StockAdjustDialog(product = stockTarget!!, onDismiss = { stockTarget = null },
+            onSave = { quantity, type, note ->
+                onAdjustStock(stockTarget!!.id, quantity, type, note)
+                stockTarget = null
+            })
+    }
+}
+
+@Composable
+private fun ProductFormDialog(product: Product?, onDismiss: () -> Unit, onSave: (Product) -> Unit) {
+    var name by remember(product?.id) { mutableStateOf(product?.name ?: "") }
+    var sku by remember(product?.id) { mutableStateOf(product?.sku ?: "") }
+    var unit by remember(product?.id) { mutableStateOf(product?.unit ?: "pcs") }
+    var purchase by remember(product?.id) { mutableStateOf(product?.purchasePrice?.toString() ?: "0") }
+    var sale by remember(product?.id) { mutableStateOf(product?.salePrice?.toString() ?: "0") }
+    var stock by remember(product?.id) { mutableStateOf(product?.stockQuantity?.toString() ?: "0") }
+    var low by remember(product?.id) { mutableStateOf(product?.lowStockLevel?.toString() ?: "0") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (product == null) "Add product" else "Edit product") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Product name") }, singleLine = true)
+                OutlinedTextField(sku, { sku = it }, label = { Text("SKU / barcode (optional)") }, singleLine = true)
+                OutlinedTextField(unit, { unit = it }, label = { Text("Unit (pcs, kg, litre...)") }, singleLine = true)
+                OutlinedTextField(purchase, { purchase = it }, label = { Text("Purchase cost (Rs)") }, singleLine = true)
+                OutlinedTextField(sale, { sale = it }, label = { Text("Sale price (Rs)") }, singleLine = true)
+                OutlinedTextField(stock, { stock = it }, label = { Text("Opening stock") }, singleLine = true, enabled = product == null)
+                OutlinedTextField(low, { low = it }, label = { Text("Low-stock alert at") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(enabled = name.isNotBlank() && (purchase.toDoubleOrNull() ?: -1.0) >= 0 &&
+                (sale.toDoubleOrNull() ?: -1.0) >= 0 && (stock.toDoubleOrNull() ?: -1.0) >= 0 &&
+                (low.toDoubleOrNull() ?: -1.0) >= 0,
+                onClick = {
+                    onSave(Product(id = product?.id ?: 0, name = name, sku = sku, unit = unit,
+                        purchasePrice = purchase.toDouble(), salePrice = sale.toDouble(),
+                        stockQuantity = if (product == null) stock.toDouble() else product.stockQuantity,
+                        lowStockLevel = low.toDouble(), createdAt = product?.createdAt ?: System.currentTimeMillis()))
+                }) { Text("Save product") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun StockAdjustDialog(product: Product, onDismiss: () -> Unit, onSave: (Double, String, String) -> Unit) {
+    var type by remember { mutableStateOf("IN") }
+    var quantity by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Stock: \${product.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Current stock: \${product.stockQuantity} \${product.unit}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { type = "IN" }) { Text(if (type == "IN") "✓ Stock in" else "Stock in") }
+                    OutlinedButton(onClick = { type = "OUT" }) { Text(if (type == "OUT") "✓ Stock out" else "Stock out") }
+                }
+                OutlinedTextField(quantity, { quantity = it }, label = { Text("Quantity") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, label = { Text("Reason / note (optional)") })
+            }
+        },
+        confirmButton = {
+            Button(enabled = (quantity.toDoubleOrNull() ?: 0.0) > 0 &&
+                (type != "OUT" || (quantity.toDoubleOrNull() ?: 0.0) <= product.stockQuantity),
+                onClick = { onSave(quantity.toDouble(), type, note) }) { Text("Update stock") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
