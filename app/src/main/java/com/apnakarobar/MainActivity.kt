@@ -852,6 +852,14 @@ private fun MapPanel(
             MapView(viewContext).also { view ->
                 mapView = view
                 view.onCreate(Bundle())
+                // Compose may create this MapView after the Activity is already
+                // STARTED/RESUMED. Lifecycle observers do not replay old events.
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    view.onStart()
+                }
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    view.onResume()
+                }
                 view.getMapAsync { map ->
                     map.cameraPosition = CameraPosition.Builder()
                         .target(currentLocation ?: LatLng(24.8607, 67.0011))
