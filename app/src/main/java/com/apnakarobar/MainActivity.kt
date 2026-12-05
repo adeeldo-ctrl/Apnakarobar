@@ -111,6 +111,12 @@ private fun ApnaKarobarApp() {
     var showEditShopDialog by remember { mutableStateOf(false) }
     var transactionType by remember { mutableStateOf("SALE") }
     var showTransactionDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredShops = shops.filter {
+        it.name.contains(searchQuery, ignoreCase = true) ||
+        it.owner.contains(searchQuery, ignoreCase = true) ||
+        it.phone.contains(searchQuery, ignoreCase = true)
+    }
 
     suspend fun refreshShops() {
         shops = withContext(Dispatchers.IO) { database.getShops() }
@@ -260,6 +266,18 @@ private fun ApnaKarobarApp() {
                     modifier = Modifier.fillMaxWidth().weight(1.1f)
                 )
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search shop, owner or phone") },
+                    singleLine = true
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SummaryValue("Sales", shops.sumOf { it.totalSales }, Modifier.weight(1f))
+                    SummaryValue("Received", shops.sumOf { it.totalPaid }, Modifier.weight(1f))
+                    SummaryValue("Due", shops.sumOf { it.balance }, Modifier.weight(1f))
+                }
                 Text("Saved shops", style = MaterialTheme.typography.titleMedium)
                 if (shops.isEmpty()) {
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -275,7 +293,7 @@ private fun ApnaKarobarApp() {
                         modifier = Modifier.weight(0.9f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(shops, key = { it.id }) { shop ->
+                        items(filteredShops, key = { it.id }) { shop ->
                             ShopRow(shop = shop, onClick = {
                                 selectedPoint = LatLng(shop.latitude, shop.longitude)
                                 locationMessage = "${shop.displayName} selected"
@@ -426,6 +444,18 @@ private fun ApnaKarobarApp() {
 }
 
 
+
+
+@Composable
+private fun SummaryValue(label: String, amount: Double, modifier: Modifier = Modifier) {
+    Card(modifier = modifier) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Rs ${amount.toInt()}", style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
 
 @Composable
 private fun EditShopDialog(
