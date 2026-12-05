@@ -99,17 +99,22 @@ import org.maplibre.geojson.Point
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val mapDispatcher = Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 }
-        HttpRequestUtil.setOkHttpClient(
-            OkHttpClient.Builder().dispatcher(mapDispatcher)
-                .addNetworkInterceptor { chain ->
-                    val request = chain.request().newBuilder()
-                        .header("User-Agent", "ApnaKarobar/1.0.0 (Android)").build()
-                    chain.proceed(request)
-                }.build()
-        )
+        // Keep map networking out of the app startup path. The map is optional
+        // and is initialized only after the user explicitly opens it.
         setContent { ApnaKarobarApp() }
     }
+}
+
+private fun configureMapNetworking() {
+    val mapDispatcher = Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 }
+    HttpRequestUtil.setOkHttpClient(
+        OkHttpClient.Builder().dispatcher(mapDispatcher)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request().newBuilder()
+                    .header("User-Agent", "ApnaKarobar/1.0.0 (Android)").build()
+                chain.proceed(request)
+            }.build()
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -380,8 +385,10 @@ private fun ApnaKarobarApp() {
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Button(onClick = {
-                                runCatching { MapLibre.getInstance(context.applicationContext) }
-                                    .onSuccess { mapInitializationError = null; showMap = true }
+                                runCatching {
+                                    configureMapNetworking()
+                                    MapLibre.getInstance(context.applicationContext)
+                                }.onSuccess { mapInitializationError = null; showMap = true }
                                     .onFailure { error ->
                                         mapInitializationError = "Map load nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
                                     }
