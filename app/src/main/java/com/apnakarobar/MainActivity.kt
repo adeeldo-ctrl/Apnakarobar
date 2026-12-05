@@ -143,6 +143,7 @@ private fun ApnaKarobarApp() {
     var activeScreen by remember { mutableStateOf("list") }
     var currentLocation by remember { mutableStateOf<LatLng?>(null) }
     var mapInitializationError by remember { mutableStateOf<String?>(null) }
+    var mapLoadMessage by remember { mutableStateOf<String?>(null) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -350,6 +351,7 @@ private fun ApnaKarobarApp() {
                             MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
                         }.onSuccess {
                             mapInitializationError = null
+                            mapLoadMessage = "Map load ho raha hai..."
                             showMap = true
                             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -403,6 +405,8 @@ private fun ApnaKarobarApp() {
                         Text("Aapki location aur qareebi dukandar (${nearbyShops.size})", style = MaterialTheme.typography.titleSmall)
                         MapPanel(
                             shops = nearbyShops,
+                            onMapError = { message -> mapLoadMessage = "Map error: $message" },
+                            onStyleLoaded = { mapLoadMessage = null },
                             currentLocation = currentLocation,
                             onBoundsChanged = { visibleMapBounds = it },
                             onMapTap = {
@@ -411,6 +415,9 @@ private fun ApnaKarobarApp() {
                             },
                             modifier = Modifier.fillMaxWidth().weight(0.58f)
                         )
+                        mapLoadMessage?.let { message ->
+                            Text(message, color = Color(0xFFB45309), style = MaterialTheme.typography.labelSmall)
+                        }
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -837,6 +844,8 @@ private fun TransactionEntryDialog(
 @Composable
 private fun MapPanel(
     shops: List<Shop>,
+    onMapError: (String) -> Unit,
+    onStyleLoaded: () -> Unit,
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
@@ -852,6 +861,7 @@ private fun MapPanel(
             MapView(viewContext).also { view ->
                 mapView = view
                 view.onCreate(Bundle())
+                view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
                 // Compose may create this MapView after the Activity is already
                 // STARTED/RESUMED. Lifecycle observers do not replay old events.
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -869,6 +879,7 @@ private fun MapPanel(
                         onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                     }
                     map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        onStyleLoaded()
                         onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         loadedStyle = style
                         installShopLayers(style, shops)
