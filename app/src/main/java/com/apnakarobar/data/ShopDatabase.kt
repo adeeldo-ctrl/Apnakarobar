@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 class ShopDatabase(context: Context) :
     SQLiteOpenHelper(context, "apna_karobar.db", null, 1) {
@@ -28,7 +30,7 @@ class ShopDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Keep customer data safe; add explicit migrations when the schema changes.
+        // Future schema changes must use explicit, non-destructive migrations.
     }
 
     fun getShops(): List<Shop> {
@@ -80,5 +82,58 @@ class ShopDatabase(context: Context) :
             put("total_paid", shop.totalPaid)
         }
         writableDatabase.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
+    }
+
+    fun exportJson(): String {
+        val root = JSONObject()
+        root.put("format", "apna-karobar-backup")
+        root.put("version", 1)
+        val items = JSONArray()
+        getShops().forEach { shop ->
+            items.put(JSONObject().apply {
+                put("id", shop.id)
+                put("name", shop.name)
+                put("owner", shop.owner)
+                put("phone", shop.phone)
+                put("latitude", shop.latitude)
+                put("longitude", shop.longitude)
+                put("notes", shop.notes)
+                put("totalSales", shop.totalSales)
+                put("totalPaid", shop.totalPaid)
+                put("createdAt", shop.createdAt)
+            })
+        }
+        root.put("shops", items)
+        return root.toString()
+    }
+
+    fun restoreJson(json: String) {
+        val root = JSONObject(json)
+        require(root.getString("format") == "apna-karobar-backup") { "Backup format supported nahi hai." }
+        require(root.getInt("version") == 1) { "Backup version supported nahi hai." }
+        val items = root.getJSONArray("shops")
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val values = ContentValues().apply {
+                    put("id", item.getLong("id"))
+                    put("name", item.optString("name"))
+                    put("owner", item.optString("owner"))
+                    put("phone", item.optString("phone"))
+                    put("latitude", item.getDouble("latitude"))
+                    put("longitude", item.getDouble("longitude"))
+                    put("notes", item.optString("notes"))
+                    put("total_sales", item.optDouble("totalSales", 0.0))
+                    put("total_paid", item.optDouble("totalPaid", 0.0))
+                    put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
+                }
+                db.insertWithOnConflict("shops", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 }
