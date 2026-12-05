@@ -17,6 +17,8 @@ import java.io.FileOutputStream
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -177,8 +179,7 @@ private fun ApnaKarobarApp() {
             val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
             database.updateShop(shop.copy(photoPath = destination.absolutePath))
         }
-        refreshShops()
-        selectedShop = shops.firstOrNull { it.id == shopId }
+        refreshShops()        selectedShop = shops.firstOrNull { it.id == shopId }
         selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
         showShopDetails = true
         photoStatus = "Shop photo phone mein save ho gayi"
@@ -304,7 +305,7 @@ private fun ApnaKarobarApp() {
             }
         ) { padding ->
             Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = if (activeScreen == "map") 0.dp else 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (activeScreen != "map") {
@@ -357,8 +358,7 @@ private fun ApnaKarobarApp() {
                             val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             if (fine || coarse) {
                                 getLastKnownLocation(context)?.let { location ->
-                                    currentLocation = LatLng(location.latitude, location.longitude)
-                                    locationMessage = "Aapki current location map par show ho rahi hai"
+                                    currentLocation = LatLng(location.latitude, location.longitude)                                    locationMessage = "Aapki current location map par show ho rahi hai"
                                 } ?: run { locationMessage = "GPS location abhi available nahi; location button dabayein." }
                             } else {
                                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -402,80 +402,112 @@ private fun ApnaKarobarApp() {
                                 distance[0] <= 10000f
                             }
                         } ?: shops
-                        Text("Aapki location aur qareebi dukandar (${nearbyShops.size})", style = MaterialTheme.typography.titleSmall)
-                        MapPanel(
-                            shops = nearbyShops,
-                            onMapError = { message -> mapLoadMessage = "Map error: $message" },
-                            onStyleLoaded = { mapLoadMessage = null },
-                            currentLocation = currentLocation,
-                            onBoundsChanged = { visibleMapBounds = it },
-                            onMapTap = {
-                                selectedPoint = it
-                                locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
-                            },
-                            modifier = Modifier.fillMaxWidth().weight(0.58f)
-                        )
-                        mapLoadMessage?.let { message ->
-                            Text(message, color = Color(0xFFB45309), style = MaterialTheme.typography.labelSmall)
-                        }
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Map par dukandar search karein") },
-                            singleLine = true
-                        )
                         val mapSearchResults = nearbyShops.filter {
                             it.name.contains(searchQuery, ignoreCase = true) ||
                                 it.owner.contains(searchQuery, ignoreCase = true) ||
                                 it.phone.contains(searchQuery, ignoreCase = true)
                         }
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(0.42f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            items(mapSearchResults, key = { it.id }) { shop ->
-                                ShopRow(shop = shop, onClick = {
-                                    selectedPoint = LatLng(shop.latitude, shop.longitude)
-                                    selectedShop = shop
-                                    scope.launch {
-                                        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
-                                        showShopDetails = true
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            MapPanel(
+                                shops = nearbyShops,
+                                onMapError = { message -> mapLoadMessage = "Map error: $message" },
+                                onStyleLoaded = { mapLoadMessage = null },
+                                currentLocation = currentLocation,
+                                onBoundsChanged = { visibleMapBounds = it },
+                                onMapTap = {
+                                    selectedPoint = it
+                                    locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Column(
+                                modifier = Modifier.align(Alignment.TopCenter)
+                                    .fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                mapLoadMessage?.let { message ->
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        Text(message, modifier = Modifier.padding(10.dp),
+                                            color = Color(0xFFB45309),
+                                            style = MaterialTheme.typography.labelMedium)
                                     }
-                                })
+                                }
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("Map par dukandar search karein") },
+                                    singleLine = true
+                                )
+                                if (searchQuery.isNotBlank()) {
+                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            items(mapSearchResults, key = { it.id }) { shop ->
+                                                ShopRow(shop = shop, onClick = {
+                                                    selectedPoint = LatLng(shop.latitude, shop.longitude)
+                                                    selectedShop = shop
+                                                    searchQuery = ""
+                                                    scope.launch {
+                                                        selectedTransactions = withContext(Dispatchers.IO) {
+                                                            database.getTransactions(shop.id)
+                                                        }
+                                                        showShopDetails = true
+                                                    }
+                                                })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Card(
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                                    .fillMaxWidth().padding(10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Qareebi dukandar: ${nearbyShops.size}",
+                                        style = MaterialTheme.typography.labelMedium)
+                                    OutlinedButton(
+                                        onClick = {
+                                            val bounds = visibleMapBounds
+                                            if (bounds == null) {
+                                                offlineMapStatus = "Map abhi load ho raha hai; thori dair baad try karein."
+                                            } else {
+                                                offlineMapDownloading = true
+                                                offlineMapStatus = "Offline map download shuru ho raha hai..."
+                                                OfflineMapDownloader.start(context, bounds,
+                                                    onProgress = { message -> offlineMapStatus = message },
+                                                    onFinished = { message ->
+                                                        offlineMapStatus = message
+                                                        offlineMapDownloading = false
+                                                    })
+                                            }
+                                        },
+                                        enabled = !offlineMapDownloading && visibleMapBounds != null,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(if (offlineMapDownloading) "Downloading map area..."
+                                            else "Download this map area for offline use")
+                                    }
+                                    Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                val bounds = visibleMapBounds
-                                if (bounds == null) {
-                                    offlineMapStatus = "Map abhi load ho raha hai; thori dair baad try karein."
-                                } else {
-                                    offlineMapDownloading = true
-                                    offlineMapStatus = "Offline map download shuru ho raha hai..."
-                                    OfflineMapDownloader.start(context, bounds,
-                                        onProgress = { message -> offlineMapStatus = message },
-                                        onFinished = { message ->
-                                            offlineMapStatus = message
-                                            offlineMapDownloading = false
-                                        })
-                                }
-                            },
-                            enabled = !offlineMapDownloading && visibleMapBounds != null,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (offlineMapDownloading) "Downloading map area..." else "Download this map area for offline use") }
-                        Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall)
                     } else {
-                        Card(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center,
+                        Card(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+                            Column(Modifier.fillMaxSize().padding(16.dp),
+                                verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 val errorText = mapInitializationError ?: "Map initialize nahi ho saka."
-                                SelectionContainer {
-                                    Text(errorText)
-                                }
-                                TextButton(onClick = { clipboardManager.setText(AnnotatedString(errorText)) }) {
-                                    Text("Copy error")
-                                }
+                                SelectionContainer { Text(errorText) }
+                                TextButton(onClick = {
+                                    clipboardManager.setText(AnnotatedString(errorText))
+                                }) { Text("Copy error") }
                             }
                         }
                     }
@@ -537,8 +569,7 @@ private fun ApnaKarobarApp() {
             },
             onAdjustStock = { productId, quantity, type, note ->
                 scope.launch {
-                    val result = runCatching {
-                        withContext(Dispatchers.IO) { database.adjustStock(productId, quantity, type, note) }
+                    val result = runCatching {                        withContext(Dispatchers.IO) { database.adjustStock(productId, quantity, type, note) }
                     }
                     if (result.isSuccess) refreshProducts()
                     else locationMessage = "Stock update nahi hua: ${result.exceptionOrNull()?.message}"
@@ -717,7 +748,6 @@ private fun EditShopDialog(
     var owner by remember(shop.id) { mutableStateOf(shop.owner) }
     var phone by remember(shop.id) { mutableStateOf(shop.phone) }
     var notes by remember(shop.id) { mutableStateOf(shop.notes) }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit shop details") },
@@ -897,8 +927,7 @@ private fun MapPanel(
                     }
                 }
             }
-        },
-        update = { }
+        },        update = { }
     )
 
     LaunchedEffect(shops, loadedStyle) {
@@ -1077,8 +1106,7 @@ private fun InventoryDialog(
                                     style = MaterialTheme.typography.bodySmall)
                                 Text("Purchase Rs ${product.purchasePrice}  |  Sale Rs ${product.salePrice}",
                                     style = MaterialTheme.typography.bodySmall)
-                                Text(if (product.isLowStock) "LOW STOCK (minimum ${product.lowStockLevel})" else "Stock available",
-                                    color = if (product.isLowStock) Color(0xFFB45309) else Color(0xFF16784A),
+                                Text(if (product.isLowStock) "LOW STOCK (minimum ${product.lowStockLevel})" else "Stock available",                                    color = if (product.isLowStock) Color(0xFFB45309) else Color(0xFF16784A),
                                     style = MaterialTheme.typography.labelSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = { editing = product; showProductForm = true }) { Text("Edit") }
