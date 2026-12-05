@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class ShopDatabase(context: Context) :
-    SQLiteOpenHelper(context, "apna_karobar.db", null, 2) {
+    SQLiteOpenHelper(context, "apna_karobar.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -21,6 +21,7 @@ class ShopDatabase(context: Context) :
                 latitude REAL NOT NULL,
                 longitude REAL NOT NULL,
                 notes TEXT NOT NULL DEFAULT '',
+                photo_path TEXT,
                 total_sales REAL NOT NULL DEFAULT 0,
                 total_paid REAL NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL
@@ -51,6 +52,7 @@ class ShopDatabase(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createTransactionsTable(db)
+        if (oldVersion < 3) db.execSQL("ALTER TABLE shops ADD COLUMN photo_path TEXT")
     }
 
     fun getShops(): List<Shop> {
@@ -66,6 +68,7 @@ class ShopDatabase(context: Context) :
                         latitude = cursor.getDouble(cursor.getColumnIndexOrThrow("latitude")),
                         longitude = cursor.getDouble(cursor.getColumnIndexOrThrow("longitude")),
                         notes = cursor.getString(cursor.getColumnIndexOrThrow("notes")),
+                        photoPath = cursor.getString(cursor.getColumnIndexOrThrow("photo_path")),
                         totalSales = cursor.getDouble(cursor.getColumnIndexOrThrow("total_sales")),
                         totalPaid = cursor.getDouble(cursor.getColumnIndexOrThrow("total_paid")),
                         createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
@@ -83,6 +86,7 @@ class ShopDatabase(context: Context) :
             put("latitude", shop.latitude)
             put("longitude", shop.longitude)
             put("notes", shop.notes)
+            put("photo_path", shop.photoPath)
             put("total_sales", shop.totalSales)
             put("total_paid", shop.totalPaid)
             put("created_at", shop.createdAt)
@@ -98,6 +102,7 @@ class ShopDatabase(context: Context) :
             put("latitude", shop.latitude)
             put("longitude", shop.longitude)
             put("notes", shop.notes)
+            put("photo_path", shop.photoPath)
             put("total_sales", shop.totalSales)
             put("total_paid", shop.totalPaid)
         }
@@ -182,6 +187,7 @@ class ShopDatabase(context: Context) :
                 put("latitude", shop.latitude)
                 put("longitude", shop.longitude)
                 put("notes", shop.notes)
+                put("photoPath", shop.photoPath ?: JSONObject.NULL)
                 put("totalSales", shop.totalSales)
                 put("totalPaid", shop.totalPaid)
                 put("createdAt", shop.createdAt)
@@ -227,6 +233,7 @@ class ShopDatabase(context: Context) :
                     put("latitude", item.getDouble("latitude"))
                     put("longitude", item.getDouble("longitude"))
                     put("notes", item.optString("notes"))
+                    put("photo_path", if (item.isNull("photoPath")) null else item.optString("photoPath"))
                     put("total_sales", item.optDouble("totalSales", 0.0))
                     put("total_paid", item.optDouble("totalPaid", 0.0))
                     put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
