@@ -357,7 +357,7 @@ private fun ApnaKarobarApp() {
                                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                             }
                         }.onFailure { error ->
-                            mapInitializationError = "Map load nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                            mapInitializationError = "Map load nahi ho saka: " + generateSequence(error) { it.cause }.take(5).joinToString(" → ") { cause -> cause.javaClass.simpleName + (cause.message?.let { ": $it" } ?: "") }
                         }
                     }, modifier = Modifier.weight(1f)) {
                         Text("Map")
