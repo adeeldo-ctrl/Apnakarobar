@@ -10,11 +10,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileOutputStream
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -129,6 +136,7 @@ private fun ApnaKarobarApp() {
     var visibleMapBounds by remember { mutableStateOf<LatLngBounds?>(null) }
     var offlineMapStatus by remember { mutableStateOf("Offline map: current area download karein") }
     var offlineMapDownloading by remember { mutableStateOf(false) }
+    var photoStatus by remember { mutableStateOf("") }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -140,6 +148,49 @@ private fun ApnaKarobarApp() {
     }
 
     LaunchedEffect(Unit) { refreshShops() }
+
+    suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
+        val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
+        val destination = File(directory, "shop_$shopId.jpg")
+        withContext(Dispatchers.IO) { destination.writeBytes(bytes) }
+        withContext(Dispatchers.IO) {
+            val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
+            database.updateShop(shop.copy(photoPath = destination.absolutePath))
+        }
+        refreshShops()
+        selectedShop = shops.firstOrNull { it.id == shopId }
+        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
+        showShopDetails = true
+        photoStatus = "Shop photo phone mein save ho gayi"
+    }
+
+    val cameraPhotoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview()
+    ) { bitmap: Bitmap? ->
+        val shopId = selectedShop?.id
+        if (bitmap != null && shopId != null) {
+            val stream = java.io.ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 86, stream)
+            scope.launch { runCatching { persistPhoto(shopId, stream.toByteArray()) }
+                .onFailure { photoStatus = "Photo save nahi hui: ${it.message}" } }
+        }
+    }
+
+    val galleryPhotoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val shopId = selectedShop?.id
+        if (uri != null && shopId != null) scope.launch {
+            val result = runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Photo read nahi ho saki")
+                }
+                persistPhoto(shopId, bytes)
+            }
+            result.onFailure { photoStatus = "Photo save nahi hui: ${it.message}" }
+        }
+    }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -335,7 +386,11 @@ private fun ApnaKarobarApp() {
                         items(filteredShops, key = { it.id }) { shop ->
                             ShopRow(shop = shop, onClick = {
                                 selectedPoint = LatLng(shop.latitude, shop.longitude)
-                                locationMessage = "${shop.displayName} selected"
+                                selectedShop = shop
+                                scope.launch {
+                                    selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
+                                    showShopDetails = true
+                                }
                             })
                         }
                     }
@@ -362,6 +417,14 @@ private fun ApnaKarobarApp() {
                 transactionType = "PAYMENT"
                 showShopDetails = false
                 showTransactionDialog = true
+            },
+            onCameraPhoto = {
+                showShopDetails = false
+                cameraPhotoLauncher.launch()
+            },
+            onGalleryPhoto = {
+                showShopDetails = false
+                galleryPhotoLauncher.launch("image/*")
             }
         )
     }
@@ -532,13 +595,24 @@ private fun ShopDetailDialog(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onAddSale: () -> Unit,
-    onAddPayment: () -> Unit
+    onAddPayment: () -> Unit,
+    onCameraPhoto: () -> Unit,
+    onGalleryPhoto: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(shop.displayName) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val photo = remember(shop.photoPath) {
+                    shop.photoPath?.let { path -> runCatching { BitmapFactory.decodeFile(path) }.getOrNull() }
+                }
+                if (photo != null) Image(bitmap = photo.asImageBitmap(), contentDescription = "Shop photo",
+                    modifier = Modifier.fillMaxWidth().height(140.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onCameraPhoto, modifier = Modifier.weight(1f)) { Text("Camera") }
+                    OutlinedButton(onClick = onGalleryPhoto, modifier = Modifier.weight(1f)) { Text("Gallery") }
+                }
                 Text("Owner: ${shop.owner.ifBlank { "Not added" }}")
                 Text("Phone: ${shop.phone.ifBlank { "Not added" }}")
                 Text("Total maal: Rs ${"%.2f".format(shop.totalSales)}")
