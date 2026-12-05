@@ -825,7 +825,7 @@ private fun MapPanel(
                         onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         loadedStyle = style
                         installShopLayers(style, shops)
-                        style.addSource(GeoJsonSource("user-location-source", FeatureCollection.fromFeatures(emptyList())))
+                        style.addSource(GeoJsonSource("user-location-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
                         style.addLayer(CircleLayer("user-location-point", "user-location-source").withProperties(
                             circleColor("#2563EB"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
                         ))
