@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory
 import java.io.File
 import java.io.FileOutputStream
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -122,6 +125,7 @@ private fun configureMapNetworking() {
 @Composable
 private fun ApnaKarobarApp() {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val database = remember { ShopDatabase(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var shops by remember { mutableStateOf(emptyList<Shop>()) }
@@ -469,7 +473,13 @@ private fun ApnaKarobarApp() {
                         Card(modifier = Modifier.fillMaxWidth().weight(1f)) {
                             Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center,
                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(mapInitializationError ?: "Map initialize nahi ho saka.")
+                                val errorText = mapInitializationError ?: "Map initialize nahi ho saka."
+                                SelectionContainer {
+                                    Text(errorText)
+                                }
+                                TextButton(onClick = { clipboardManager.setText(AnnotatedString(errorText)) }) {
+                                    Text("Copy error")
+                                }
                             }
                         }
                     }
