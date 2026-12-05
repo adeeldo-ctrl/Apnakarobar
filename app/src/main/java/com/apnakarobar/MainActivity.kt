@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -283,17 +284,27 @@ private fun ApnaKarobarApp() {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
+                        if (activeScreen == "map") Text("Dukandar Map")
+                        else Column {
                             Text("Apna Karobar")
                             Text("Aapka apna business map", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        if (activeScreen == "map") {
+                            TextButton(onClick = { activeScreen = "list"; showMap = false; searchQuery = "" }) {
+                                Text("Close")
+                            }
                         }
                     }
                 )
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add shop")
+                if (activeScreen != "map") {
+                    FloatingActionButton(onClick = { showAddDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "Add shop")
+                    }
                 }
             }
         ) { padding ->
@@ -301,6 +312,7 @@ private fun ApnaKarobarApp() {
                 modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (activeScreen != "map") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -384,6 +396,7 @@ private fun ApnaKarobarApp() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
                 if (activeScreen == "map") {
                     if (showMap) {
@@ -403,8 +416,35 @@ private fun ApnaKarobarApp() {
                                 selectedPoint = it
                                 locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
                             },
-                            modifier = Modifier.fillMaxWidth().weight(1f)
+                            modifier = Modifier.fillMaxWidth().weight(0.58f)
                         )
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Map par dukandar search karein") },
+                            singleLine = true
+                        )
+                        val mapSearchResults = nearbyShops.filter {
+                            it.name.contains(searchQuery, ignoreCase = true) ||
+                                it.owner.contains(searchQuery, ignoreCase = true) ||
+                                it.phone.contains(searchQuery, ignoreCase = true)
+                        }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(0.42f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            items(mapSearchResults, key = { it.id }) { shop ->
+                                ShopRow(shop = shop, onClick = {
+                                    selectedPoint = LatLng(shop.latitude, shop.longitude)
+                                    selectedShop = shop
+                                    scope.launch {
+                                        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
+                                        showShopDetails = true
+                                    }
+                                })
+                            }
+                        }
                         OutlinedButton(
                             onClick = {
                                 val bounds = visibleMapBounds
