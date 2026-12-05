@@ -179,7 +179,8 @@ private fun ApnaKarobarApp() {
             val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
             database.updateShop(shop.copy(photoPath = destination.absolutePath))
         }
-        refreshShops()        selectedShop = shops.firstOrNull { it.id == shopId }
+        refreshShops()
+        selectedShop = shops.firstOrNull { it.id == shopId }
         selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
         showShopDetails = true
         photoStatus = "Shop photo phone mein save ho gayi"
@@ -358,7 +359,8 @@ private fun ApnaKarobarApp() {
                             val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             if (fine || coarse) {
                                 getLastKnownLocation(context)?.let { location ->
-                                    currentLocation = LatLng(location.latitude, location.longitude)                                    locationMessage = "Aapki current location map par show ho rahi hai"
+                                    currentLocation = LatLng(location.latitude, location.longitude)
+                                    locationMessage = "Aapki current location map par show ho rahi hai"
                                 } ?: run { locationMessage = "GPS location abhi available nahi; location button dabayein." }
                             } else {
                                 locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
