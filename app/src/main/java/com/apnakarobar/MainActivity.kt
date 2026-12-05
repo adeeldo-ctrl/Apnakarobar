@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.apnakarobar.data.BackupManager
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
 import kotlinx.coroutines.Dispatchers
@@ -98,12 +100,54 @@ private fun ApnaKarobarApp() {
     var showAddDialog by remember { mutableStateOf(false) }
     var selectedPoint by remember { mutableStateOf(LatLng(24.8607, 67.0011)) }
     var locationMessage by remember { mutableStateOf("Map par tap karke shop ki location select karein") }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var backupMode by remember { mutableStateOf("export") }
+    var backupPassword by remember { mutableStateOf("") }
+    var backupStatus by remember { mutableStateOf("Customer data sirf is phone mein rahega.") }
 
     suspend fun refreshShops() {
         shops = withContext(Dispatchers.IO) { database.getShops() }
     }
 
     LaunchedEffect(Unit) { refreshShops() }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val password = backupPassword.toCharArray()
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { BackupManager.export(context, database, uri, password) }
+                }
+                password.fill('\\u0000')
+                backupStatus = result.fold(
+                    { "Encrypted backup successfully save ho gaya." },
+                    { "Backup error: ${it.message ?: "unknown error"}" }
+                )
+                backupPassword = ""
+            }
+        }
+    }
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val password = backupPassword.toCharArray()
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { BackupManager.restore(context, database, uri, password) }
+                }
+                password.fill('\\u0000')
+                result.onSuccess { refreshShops() }
+                backupStatus = result.fold(
+                    { "Backup restore ho gaya. Existing shop IDs update/merge hue hain." },
+                    { "Restore error: ${it.message ?: "wrong password or invalid file"}" }
+                )
+                backupPassword = ""
+            }
+        }
+    }
 
     val locationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -183,6 +227,20 @@ private fun ApnaKarobarApp() {
                     }
                 }
 
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = {
+                        backupMode = "export"
+                        backupPassword = ""
+                        showBackupDialog = true
+                    }, modifier = Modifier.weight(1f)) { Text("Create backup") }
+                    OutlinedButton(onClick = {
+                        backupMode = "restore"
+                        backupPassword = ""
+                        showBackupDialog = true
+                    }, modifier = Modifier.weight(1f)) { Text("Restore backup") }
+                }
+                Text(backupStatus, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -220,6 +278,43 @@ private fun ApnaKarobarApp() {
                 }
             }
         }
+    }
+
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupDialog = false },
+            title = { Text(if (backupMode == "export") "Create encrypted backup" else "Restore backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (backupMode == "export")
+                            "Backup file ko doosray mobile mein transfer kar sakte hain. Password yaad rakhein; is ke baghair restore nahi hoga."
+                        else
+                            "Backup select karne ke baad isi password se unlock hoga. Existing shop IDs merge/update honge; doosri shops rahengi."
+                    )
+                    OutlinedTextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text("Backup password (minimum 8 characters)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = backupPassword.length >= 8,
+                    onClick = {
+                        showBackupDialog = false
+                        if (backupMode == "export") {
+                            createBackupLauncher.launch("apna-karobar-backup.akb")
+                        } else {
+                            restoreBackupLauncher.launch(arrayOf("application/octet-stream", "application/zip", "*/*"))
+                        }
+                    }
+                ) { Text(if (backupMode == "export") "Choose save location" else "Choose backup file") }
+            },
+            dismissButton = { OutlinedButton(onClick = { showBackupDialog = false }) { Text("Cancel") } }
+        )
     }
 
     if (showAddDialog) {
