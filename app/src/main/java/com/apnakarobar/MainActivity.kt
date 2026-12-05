@@ -1,0 +1,413 @@
+package com.apnakarobar
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Store
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.apnakarobar.data.Shop
+import com.apnakarobar.data.ShopDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textOffset
+import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Point
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        MapLibre.getInstance(this)
+        setContent { ApnaKarobarApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ApnaKarobarApp() {
+    val context = LocalContext.current
+    val database = remember { ShopDatabase(context.applicationContext) }
+    val scope = rememberCoroutineScope()
+    var shops by remember { mutableStateOf(emptyList<Shop>()) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var selectedPoint by remember { mutableStateOf(LatLng(24.8607, 67.0011)) }
+    var locationMessage by remember { mutableStateOf("Map par tap karke shop ki location select karein") }
+
+    suspend fun refreshShops() {
+        shops = withContext(Dispatchers.IO) { database.getShops() }
+    }
+
+    LaunchedEffect(Unit) { refreshShops() }
+
+    val locationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            val location = getLastKnownLocation(context)
+            if (location != null) {
+                selectedPoint = LatLng(location.latitude, location.longitude)
+                locationMessage = "Current location selected"
+            } else {
+                locationMessage = "Location nahi mili. GPS on karke dobara try karein."
+            }
+        } else {
+            locationMessage = "Location permission nahi di gayi"
+        }
+    }
+
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Color(0xFF16784A),
+        secondary = Color(0xFF3979A8),
+        background = Color(0xFFF5F7F5),
+        surface = Color.White
+    )) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Apna Karobar")
+                            Text("Aapka apna business map", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Add shop")
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                            if (fine || coarse) {
+                                val location = getLastKnownLocation(context)
+                                if (location != null) {
+                                    selectedPoint = LatLng(location.latitude, location.longitude)
+                                    locationMessage = "Current location selected"
+                                } else locationMessage = "GPS location abhi available nahi"
+                            } else {
+                                locationPermission.launch(arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                ))
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.MyLocation, contentDescription = null)
+                        Text(" Current location")
+                    }
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text("${shops.size} shops", modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                }
+
+                Text(locationMessage, style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                MapPanel(
+                    shops = shops,
+                    onMapTap = {
+                        selectedPoint = it
+                        locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
+                    },
+                    modifier = Modifier.fillMaxWidth().weight(1.1f)
+                )
+
+                Text("Saved shops", style = MaterialTheme.typography.titleMedium)
+                if (shops.isEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Abhi koi shop save nahi hui")
+                            Text("Map par tap karein, phir + dabakar location save karein.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(0.9f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(shops, key = { it.id }) { shop ->
+                            ShopRow(shop = shop, onClick = {
+                                selectedPoint = LatLng(shop.latitude, shop.longitude)
+                                locationMessage = "${shop.displayName} selected"
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddShopDialog(
+            point = selectedPoint,
+            onDismiss = { showAddDialog = false },
+            onSave = { name, owner, phone, notes, point ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        database.insertShop(
+                            Shop(
+                                name = name,
+                                owner = owner,
+                                phone = phone,
+                                latitude = point.latitude,
+                                longitude = point.longitude,
+                                notes = notes
+                            )
+                        )
+                    }
+                    refreshShops()
+                    selectedPoint = point
+                    locationMessage = "Shop location phone mein save ho gayi"
+                    showAddDialog = false
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MapPanel(
+    shops: List<Shop>,
+    onMapTap: (LatLng) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+    var loadedStyle by remember { mutableStateOf<Style?>(null) }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { viewContext ->
+            MapView(viewContext).also { view ->
+                mapView = view
+                view.onCreate(Bundle())
+                view.getMapAsync { map ->
+                    map.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(24.8607, 67.0011))
+                        .zoom(11.0)
+                        .build()
+                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        loadedStyle = style
+                        installShopLayers(style, shops)
+                    }
+                    map.addOnMapClickListener { point ->
+                        onMapTap(point)
+                        true
+                    }
+                }
+            }
+        },
+        update = { }
+    )
+
+    LaunchedEffect(shops, loadedStyle) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val features = shops.map {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+                addStringProperty("name", it.displayName)
+            }
+        }
+        (style.getSource("shops-source") as? GeoJsonSource)
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val view = mapView
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> view?.onStart()
+                Lifecycle.Event.ON_RESUME -> view?.onResume()
+                Lifecycle.Event.ON_PAUSE -> view?.onPause()
+                Lifecycle.Event.ON_STOP -> view?.onStop()
+                Lifecycle.Event.ON_DESTROY -> view?.onDestroy()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view?.onDestroy()
+            mapView = null
+        }
+    }
+}
+
+private fun installShopLayers(style: Style, shops: List<Shop>) {
+    val features = shops.map {
+        Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
+            addStringProperty("name", it.displayName)
+        }
+    }
+    style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
+    style.addLayer(
+        CircleLayer("shops-points", "shops-source").withProperties(
+            circleColor("#16784A"),
+            circleRadius(7f),
+            circleStrokeColor("#FFFFFF"),
+            circleStrokeWidth(2f)
+        )
+    )
+    style.addLayer(
+        SymbolLayer("shops-labels", "shops-source").withProperties(
+            textField("{name}"),
+            textSize(11f),
+            textColor("#18352A"),
+            textOffset(arrayOf(0f, 1.4f))
+        )
+    )
+}
+
+@Composable
+private fun ShopRow(shop: Shop, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Store, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(shop.displayName, style = MaterialTheme.typography.titleSmall)
+                Text("%.5f, %.5f".format(shop.latitude, shop.longitude),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Rs ${shop.balance.toInt()} due", style = MaterialTheme.typography.labelMedium,
+                color = if (shop.balance > 0) Color(0xFFB45309) else Color(0xFF16784A))
+        }
+    }
+}
+
+@Composable
+private fun AddShopDialog(
+    point: LatLng,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, LatLng) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var owner by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save shop location") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Location: %.5f, %.5f".format(point.latitude, point.longitude),
+                    style = MaterialTheme.typography.labelMedium)
+                Text("Naam baad mein bhi add kar sakte hain.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(name, { name = it }, label = { Text("Shop name (optional)") }, singleLine = true)
+                OutlinedTextField(owner, { owner = it }, label = { Text("Owner name") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { Text("Notes") })
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name, owner, phone, notes, point) }) {
+                Text("Save on this phone")
+            }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Suppress("MissingPermission")
+private fun getLastKnownLocation(context: android.content.Context): Location? {
+    val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
+    val providers = manager.getProviders(true)
+    return providers.mapNotNull { provider ->
+        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+    }.maxByOrNull { it.time }
+}
