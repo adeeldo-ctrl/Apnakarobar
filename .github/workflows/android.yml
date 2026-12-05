@@ -1,19 +1,20 @@
-name: Android Build
+name: Android Map Emulator Verification
 
 concurrency:
-  group: android-build-${{ github.ref }}
+  group: android-map-emulator-${{ github.ref }}
   cancel-in-progress: true
+
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "map-emulator-verification" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
-  assemble:
+  map-emulator:
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,11 +24,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      - name: Assemble debug APK
-        run: gradle :app:assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Run app on Android emulator and verify map tiles
+        uses: reactivecircus/android-emulator-runner@v2
         with:
-          name: apna-karobar-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb shell pm grant com.apnakarobar android.permission.ACCESS_COARSE_LOCATION
+            adb shell pm grant com.apnakarobar android.permission.ACCESS_FINE_LOCATION
+            gradle :app:connectedDebugAndroidTest
