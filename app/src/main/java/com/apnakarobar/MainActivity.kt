@@ -871,6 +871,9 @@ private fun MapPanel(
                     view.onResume()
                 }
                 view.getMapAsync { map ->
+                    // The GL surface may be created after Activity.onResume().
+                    // Resume the renderer again now that MapView has initialized it.
+                    view.onResume()
                     map.cameraPosition = CameraPosition.Builder()
                         .target(currentLocation ?: LatLng(24.8607, 67.0011))
                         .zoom(if (currentLocation != null) 14.0 else 11.0)
