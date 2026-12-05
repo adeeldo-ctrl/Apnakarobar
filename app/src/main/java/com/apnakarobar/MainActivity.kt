@@ -120,7 +120,7 @@ private fun ApnaKarobarApp() {
                 val result = runCatching {
                     withContext(Dispatchers.IO) { BackupManager.export(context, database, uri, password) }
                 }
-                password.fill('\\u0000')
+                password.fill('\u0000')
                 backupStatus = result.fold(
                     { "Encrypted backup successfully save ho gaya." },
                     { "Backup error: ${it.message ?: "unknown error"}" }
@@ -138,7 +138,7 @@ private fun ApnaKarobarApp() {
                 val result = runCatching {
                     withContext(Dispatchers.IO) { BackupManager.restore(context, database, uri, password) }
                 }
-                password.fill('\\u0000')
+                password.fill('\u0000')
                 result.onSuccess { refreshShops() }
                 backupStatus = result.fold(
                     { "Backup restore ho gaya. Existing shop IDs update/merge hue hain." },
