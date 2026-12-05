@@ -169,11 +169,23 @@ class ShopDatabase(context: Context) :
             put("stock_quantity", product.stockQuantity); put("low_stock_level", product.lowStockLevel)
             put("created_at", product.createdAt)
         }
-        return if (product.id == 0L) writableDatabase.insertOrThrow("products", null, values)
-        else {
+        if (product.id != 0L) {
             writableDatabase.update("products", values, "id = ?", arrayOf(product.id.toString()))
-            product.id
+            return product.id
         }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val id = db.insertOrThrow("products", null, values)
+            if (product.stockQuantity > 0) {
+                db.insertOrThrow("stock_movements", null, ContentValues().apply {
+                    put("product_id", id); put("type", "IN"); put("quantity", product.stockQuantity)
+                    put("note", "Opening stock"); put("created_at", product.createdAt)
+                })
+            }
+            db.setTransactionSuccessful()
+            return id
+        } finally { db.endTransaction() }
     }
 
     fun adjustStock(productId: Long, quantity: Double, type: String, note: String) {
