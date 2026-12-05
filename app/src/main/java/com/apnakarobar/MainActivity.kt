@@ -81,9 +81,6 @@ import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.module.http.HttpRequestUtil
-import okhttp3.Dispatcher
-import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -107,24 +104,12 @@ class MainActivity : ComponentActivity() {
         // Initialize MapLibre before Compose can create any MapView.
         // This prevents MapView initialization before SDK setup.
         runCatching {
-            configureMapNetworking()
             MapLibre.getInstance(this, "", WellKnownTileServer.MapLibre)
         }
         setContent { ApnaKarobarApp() }
     }
 }
 
-private fun configureMapNetworking() {
-    val mapDispatcher = Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 }
-    HttpRequestUtil.setOkHttpClient(
-        OkHttpClient.Builder().dispatcher(mapDispatcher)
-            .addNetworkInterceptor { chain ->
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", "ApnaKarobar/1.0.0 (Android)").build()
-                chain.proceed(request)
-            }.build()
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -362,7 +347,6 @@ private fun ApnaKarobarApp() {
                     Button(onClick = {
                         activeScreen = "map"
                         runCatching {
-                            configureMapNetworking()
                             MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
                         }.onSuccess {
                             mapInitializationError = null
