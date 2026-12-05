@@ -904,18 +904,10 @@ private fun MapPanel(
                 view.onCreate(Bundle())
                 view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
                 view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
-                // Compose may create this MapView after the Activity is already
-                // STARTED/RESUMED. Lifecycle observers do not replay old events.
-                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    view.onStart()
-                }
-                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    view.onResume()
-                }
+                // MapView lifecycle is driven only by the observer below.
+                // Adding that observer to an already-resumed Activity dispatches
+                // the current lifecycle state; manual replay here caused duplicates.
                 view.getMapAsync { map ->
-                    // The GL surface may be created after Activity.onResume().
-                    // Resume the renderer again now that MapView has initialized it.
-                    view.onResume()
                     map.cameraPosition = CameraPosition.Builder()
                         .target(currentLocation ?: LatLng(24.8607, 67.0011))
                         .zoom(if (currentLocation != null) 14.0 else 11.0)
