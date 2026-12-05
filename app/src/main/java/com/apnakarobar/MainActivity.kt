@@ -108,7 +108,6 @@ class MainActivity : ComponentActivity() {
                     chain.proceed(request)
                 }.build()
         )
-        MapLibre.getInstance(this)
         setContent { ApnaKarobarApp() }
     }
 }
@@ -140,6 +139,8 @@ private fun ApnaKarobarApp() {
     var photoStatus by remember { mutableStateOf("") }
     var products by remember { mutableStateOf(emptyList<Product>()) }
     var showInventory by remember { mutableStateOf(false) }
+    var showMap by remember { mutableStateOf(false) }
+    var mapInitializationError by remember { mutableStateOf<String?>(null) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -366,15 +367,38 @@ private fun ApnaKarobarApp() {
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                MapPanel(
-                    shops = shops,
-                    onBoundsChanged = { visibleMapBounds = it },
-                    onMapTap = {
-                        selectedPoint = it
-                        locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
-                    },
-                    modifier = Modifier.fillMaxWidth().weight(1.1f)
-                )
+                if (!showMap) {
+                    Card(modifier = Modifier.fillMaxWidth().weight(1.1f)) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("Shop map")
+                            Text(
+                                mapInitializationError ?: "Map ko zaroorat par kholein. Baqi app offline chalti rahegi.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Button(onClick = {
+                                runCatching { MapLibre.getInstance(context.applicationContext) }
+                                    .onSuccess { mapInitializationError = null; showMap = true }
+                                    .onFailure { error ->
+                                        mapInitializationError = "Map load nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                                    }
+                            }) { Text("Open shop map") }
+                        }
+                    }
+                } else {
+                    MapPanel(
+                        shops = shops,
+                        onBoundsChanged = { visibleMapBounds = it },
+                        onMapTap = {
+                            selectedPoint = it
+                            locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(1.1f)
+                    )
+                }
 
                 OutlinedTextField(
                     value = searchQuery,
