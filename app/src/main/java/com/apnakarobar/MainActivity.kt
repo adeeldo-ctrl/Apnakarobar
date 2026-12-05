@@ -60,12 +60,17 @@ import com.apnakarobar.data.BackupManager
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
 import com.apnakarobar.data.ShopTransaction
+import com.apnakarobar.data.OfflineMapDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.module.http.HttpRequestUtil
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
@@ -86,6 +91,15 @@ import org.maplibre.geojson.Point
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val mapDispatcher = Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 }
+        HttpRequestUtil.setOkHttpClient(
+            OkHttpClient.Builder().dispatcher(mapDispatcher)
+                .addNetworkInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "ApnaKarobar/1.0.0 (Android)").build()
+                    chain.proceed(request)
+                }.build()
+        )
         MapLibre.getInstance(this)
         setContent { ApnaKarobarApp() }
     }
@@ -112,6 +126,9 @@ private fun ApnaKarobarApp() {
     var transactionType by remember { mutableStateOf("SALE") }
     var showTransactionDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var visibleMapBounds by remember { mutableStateOf<LatLngBounds?>(null) }
+    var offlineMapStatus by remember { mutableStateOf("Offline map: current area download karein") }
+    var offlineMapDownloading by remember { mutableStateOf(false) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -252,6 +269,27 @@ private fun ApnaKarobarApp() {
                         showBackupDialog = true
                     }, modifier = Modifier.weight(1f)) { Text("Restore backup") }
                 }
+                OutlinedButton(
+                    onClick = {
+                        val bounds = visibleMapBounds
+                        if (bounds == null) {
+                            offlineMapStatus = "Map abhi load ho raha hai; thori dair baad try karein."
+                        } else {
+                            offlineMapDownloading = true
+                            offlineMapStatus = "Offline map download shuru ho raha hai..."
+                            OfflineMapDownloader.start(context, bounds,
+                                onProgress = { message -> offlineMapStatus = message },
+                                onFinished = { message ->
+                                    offlineMapStatus = message
+                                    offlineMapDownloading = false
+                                })
+                        }
+                    },
+                    enabled = !offlineMapDownloading && visibleMapBounds != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (offlineMapDownloading) "Downloading map area..." else "Download this map area for offline use") }
+                Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(backupStatus, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
@@ -259,6 +297,7 @@ private fun ApnaKarobarApp() {
 
                 MapPanel(
                     shops = shops,
+                    onBoundsChanged = { visibleMapBounds = it },
                     onMapTap = {
                         selectedPoint = it
                         locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
@@ -583,6 +622,7 @@ private fun TransactionEntryDialog(
 @Composable
 private fun MapPanel(
     shops: List<Shop>,
+    onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -601,7 +641,11 @@ private fun MapPanel(
                         .target(LatLng(24.8607, 67.0011))
                         .zoom(11.0)
                         .build()
+                    map.addOnCameraIdleListener {
+                        onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+                    }
                     map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         loadedStyle = style
                         installShopLayers(style, shops)
                     }
