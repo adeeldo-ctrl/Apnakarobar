@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class ShopDatabase(context: Context) :
-    SQLiteOpenHelper(context, "apna_karobar.db", null, 1) {
+    SQLiteOpenHelper(context, "apna_karobar.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -27,10 +27,30 @@ class ShopDatabase(context: Context) :
             )
             """.trimIndent()
         )
+        createTransactionsTable(db)
+    }
+
+    private fun createTransactionsTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                shop_id INTEGER NOT NULL,
+                type TEXT NOT NULL CHECK(type IN ('SALE', 'PAYMENT')),
+                amount REAL NOT NULL,
+                quantity REAL NOT NULL DEFAULT 0,
+                unit_price REAL NOT NULL DEFAULT 0,
+                note TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY(shop_id) REFERENCES shops(id) ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_shop_date ON transactions(shop_id, created_at DESC)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Future schema changes must use explicit, non-destructive migrations.
+        if (oldVersion < 2) createTransactionsTable(db)
     }
 
     fun getShops(): List<Shop> {
@@ -84,13 +104,77 @@ class ShopDatabase(context: Context) :
         writableDatabase.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
     }
 
+    fun addSale(shopId: Long, amount: Double, quantity: Double, unitPrice: Double, note: String) {
+        require(amount > 0 && quantity >= 0 && unitPrice >= 0)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("transactions", null, ContentValues().apply {
+                put("shop_id", shopId)
+                put("type", "SALE")
+                put("amount", amount)
+                put("quantity", quantity)
+                put("unit_price", unitPrice)
+                put("note", note)
+                put("created_at", System.currentTimeMillis())
+            })
+            db.execSQL("UPDATE shops SET total_sales = total_sales + ? WHERE id = ?", arrayOf(amount, shopId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun addPayment(shopId: Long, amount: Double, note: String) {
+        require(amount > 0)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertOrThrow("transactions", null, ContentValues().apply {
+                put("shop_id", shopId)
+                put("type", "PAYMENT")
+                put("amount", amount)
+                put("quantity", 0)
+                put("unit_price", 0)
+                put("note", note)
+                put("created_at", System.currentTimeMillis())
+            })
+            db.execSQL("UPDATE shops SET total_paid = total_paid + ? WHERE id = ?", arrayOf(amount, shopId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun getTransactions(shopId: Long): List<ShopTransaction> {
+        val result = mutableListOf<ShopTransaction>()
+        readableDatabase.query(
+            "transactions", null, "shop_id = ?", arrayOf(shopId.toString()),
+            null, null, "created_at DESC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += ShopTransaction(
+                    id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+                    shopId = cursor.getLong(cursor.getColumnIndexOrThrow("shop_id")),
+                    type = cursor.getString(cursor.getColumnIndexOrThrow("type")),
+                    amount = cursor.getDouble(cursor.getColumnIndexOrThrow("amount")),
+                    quantity = cursor.getDouble(cursor.getColumnIndexOrThrow("quantity")),
+                    unitPrice = cursor.getDouble(cursor.getColumnIndexOrThrow("unit_price")),
+                    note = cursor.getString(cursor.getColumnIndexOrThrow("note")),
+                    createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at"))
+                )
+            }
+        }
+        return result
+    }
+
     fun exportJson(): String {
         val root = JSONObject()
         root.put("format", "apna-karobar-backup")
-        root.put("version", 1)
-        val items = JSONArray()
+        root.put("version", 2)
+        val shopsJson = JSONArray()
         getShops().forEach { shop ->
-            items.put(JSONObject().apply {
+            shopsJson.put(JSONObject().apply {
                 put("id", shop.id)
                 put("name", shop.name)
                 put("owner", shop.owner)
@@ -103,22 +187,40 @@ class ShopDatabase(context: Context) :
                 put("createdAt", shop.createdAt)
             })
         }
-        root.put("shops", items)
+        root.put("shops", shopsJson)
+
+        val transactionJson = JSONArray()
+        readableDatabase.query("transactions", null, null, null, null, null, "created_at ASC").use { cursor ->
+            while (cursor.moveToNext()) {
+                transactionJson.put(JSONObject().apply {
+                    put("id", cursor.getLong(cursor.getColumnIndexOrThrow("id")))
+                    put("shopId", cursor.getLong(cursor.getColumnIndexOrThrow("shop_id")))
+                    put("type", cursor.getString(cursor.getColumnIndexOrThrow("type")))
+                    put("amount", cursor.getDouble(cursor.getColumnIndexOrThrow("amount")))
+                    put("quantity", cursor.getDouble(cursor.getColumnIndexOrThrow("quantity")))
+                    put("unitPrice", cursor.getDouble(cursor.getColumnIndexOrThrow("unit_price")))
+                    put("note", cursor.getString(cursor.getColumnIndexOrThrow("note")))
+                    put("createdAt", cursor.getLong(cursor.getColumnIndexOrThrow("created_at")))
+                })
+            }
+        }
+        root.put("transactions", transactionJson)
         return root.toString()
     }
 
     fun restoreJson(json: String) {
         val root = JSONObject(json)
         require(root.getString("format") == "apna-karobar-backup") { "Backup format supported nahi hai." }
-        require(root.getInt("version") == 1) { "Backup version supported nahi hai." }
-        val items = root.getJSONArray("shops")
+        val version = root.getInt("version")
+        require(version in 1..2) { "Backup version supported nahi hai." }
         val db = writableDatabase
         db.beginTransaction()
         try {
+            val items = root.getJSONArray("shops")
+            val restoredShopIds = mutableMapOf<Long, Long>()
             for (index in 0 until items.length()) {
                 val item = items.getJSONObject(index)
                 val values = ContentValues().apply {
-                    put("id", item.getLong("id"))
                     put("name", item.optString("name"))
                     put("owner", item.optString("owner"))
                     put("phone", item.optString("phone"))
@@ -129,25 +231,53 @@ class ShopDatabase(context: Context) :
                     put("total_paid", item.optDouble("totalPaid", 0.0))
                     put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
                 }
-                // Merge by shop identity rather than numeric row ID. This avoids
-                // overwriting an unrelated local shop whose ID happens to match.
                 val existingId = db.query(
-                    "shops",
-                    arrayOf("id"),
+                    "shops", arrayOf("id"),
                     "name = ? AND latitude = ? AND longitude = ?",
                     arrayOf(item.optString("name"), item.getDouble("latitude").toString(), item.getDouble("longitude").toString()),
                     null, null, null, "1"
-                ).use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getLong(0) else null
-                }
-                if (existingId != null) {
-                    values.remove("id")
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+
+                val localId = if (existingId != null) {
                     db.update("shops", values, "id = ?", arrayOf(existingId.toString()))
+                    existingId
                 } else {
-                    values.remove("id")
                     db.insertOrThrow("shops", null, values)
                 }
+                restoredShopIds[item.getLong("id")] = localId
             }
+
+            if (version >= 2 && root.has("transactions")) {
+                val transactions = root.getJSONArray("transactions")
+                for (index in 0 until transactions.length()) {
+                    val item = transactions.getJSONObject(index)
+                    val localShopId = restoredShopIds[item.getLong("shopId")] ?: continue
+                    val exists = db.query(
+                        "transactions", arrayOf("id"),
+                        "shop_id = ? AND type = ? AND amount = ? AND created_at = ? AND note = ?",
+                        arrayOf(localShopId.toString(), item.getString("type"), item.getDouble("amount").toString(),
+                            item.getLong("createdAt").toString(), item.optString("note")),
+                        null, null, null, "1"
+                    ).use { cursor -> cursor.moveToFirst() }
+                    if (!exists) {
+                        db.insertOrThrow("transactions", null, ContentValues().apply {
+                            put("shop_id", localShopId)
+                            put("type", item.getString("type"))
+                            put("amount", item.getDouble("amount"))
+                            put("quantity", item.optDouble("quantity", 0.0))
+                            put("unit_price", item.optDouble("unitPrice", 0.0))
+                            put("note", item.optString("note"))
+                            put("created_at", item.getLong("createdAt"))
+                        })
+                    }
+                }
+            }
+            // Recalculate balances from transaction history to keep restored totals consistent.
+            db.execSQL("""
+                UPDATE shops SET
+                    total_sales = COALESCE((SELECT SUM(amount) FROM transactions WHERE shop_id = shops.id AND type = 'SALE'), total_sales),
+                    total_paid = COALESCE((SELECT SUM(amount) FROM transactions WHERE shop_id = shops.id AND type = 'PAYMENT'), total_paid)
+            """.trimIndent())
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
