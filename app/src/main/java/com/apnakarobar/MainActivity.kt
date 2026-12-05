@@ -108,6 +108,7 @@ private fun ApnaKarobarApp() {
     var selectedShop by remember { mutableStateOf<Shop?>(null) }
     var selectedTransactions by remember { mutableStateOf(emptyList<ShopTransaction>()) }
     var showShopDetails by remember { mutableStateOf(false) }
+    var showEditShopDialog by remember { mutableStateOf(false) }
     var transactionType by remember { mutableStateOf("SALE") }
     var showTransactionDialog by remember { mutableStateOf(false) }
 
@@ -291,6 +292,10 @@ private fun ApnaKarobarApp() {
             shop = selectedShop!!,
             transactions = selectedTransactions,
             onDismiss = { showShopDetails = false },
+            onEdit = {
+                showShopDetails = false
+                showEditShopDialog = true
+            },
             onAddSale = {
                 transactionType = "SALE"
                 showShopDetails = false
@@ -300,6 +305,26 @@ private fun ApnaKarobarApp() {
                 transactionType = "PAYMENT"
                 showShopDetails = false
                 showTransactionDialog = true
+            }
+        )
+    }
+
+    if (showEditShopDialog && selectedShop != null) {
+        EditShopDialog(
+            shop = selectedShop!!,
+            onDismiss = { showEditShopDialog = false },
+            onSave = { name, owner, phone, notes ->
+                val current = selectedShop!!
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        database.updateShop(current.copy(name = name, owner = owner, phone = phone, notes = notes))
+                    }
+                    refreshShops()
+                    selectedShop = shops.firstOrNull { it.id == current.id }
+                    showEditShopDialog = false
+                    showShopDetails = true
+                    locationMessage = "Shop details update ho gayi hain"
+                }
             }
         )
     }
@@ -401,11 +426,42 @@ private fun ApnaKarobarApp() {
 }
 
 
+
+@Composable
+private fun EditShopDialog(
+    shop: Shop,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var name by remember(shop.id) { mutableStateOf(shop.name) }
+    var owner by remember(shop.id) { mutableStateOf(shop.owner) }
+    var phone by remember(shop.id) { mutableStateOf(shop.phone) }
+    var notes by remember(shop.id) { mutableStateOf(shop.notes) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit shop details") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("GPS location: %.5f, %.5f".format(shop.latitude, shop.longitude),
+                    style = MaterialTheme.typography.labelSmall)
+                OutlinedTextField(name, { name = it }, label = { Text("Shop name") }, singleLine = true)
+                OutlinedTextField(owner, { owner = it }, label = { Text("Owner name") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { Text("Address / notes") })
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(name, owner, phone, notes) }) { Text("Save changes") } },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 @Composable
 private fun ShopDetailDialog(
     shop: Shop,
     transactions: List<ShopTransaction>,
     onDismiss: () -> Unit,
+    onEdit: () -> Unit,
     onAddSale: () -> Unit,
     onAddPayment: () -> Unit
 ) {
@@ -423,6 +479,7 @@ private fun ShopDetailDialog(
                     color = if (shop.balance > 0) Color(0xFFB45309) else Color(0xFF16784A)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit details") }
                     Button(onClick = onAddSale, modifier = Modifier.weight(1f)) { Text("Add sale") }
                     OutlinedButton(onClick = onAddPayment, modifier = Modifier.weight(1f)) { Text("Payment") }
                 }
