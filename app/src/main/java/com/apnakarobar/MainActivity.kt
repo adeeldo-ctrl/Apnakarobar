@@ -154,7 +154,16 @@ private fun ApnaKarobarApp() {
         products = withContext(Dispatchers.IO) { database.getProducts() }
     }
 
-    LaunchedEffect(Unit) { refreshShops(); refreshProducts() }
+    LaunchedEffect(Unit) {
+        runCatching {
+            withContext(Dispatchers.IO) { database.getShops() to database.getProducts() }
+        }.onSuccess { (loadedShops, loadedProducts) ->
+            shops = loadedShops
+            products = loadedProducts
+        }.onFailure { error ->
+            locationMessage = "Data load error: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
 
     suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
         val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
