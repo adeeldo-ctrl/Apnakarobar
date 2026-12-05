@@ -789,21 +789,29 @@ private fun MapPanel(
 
     DisposableEffect(lifecycleOwner, mapView) {
         val view = mapView
+        var mapViewDestroyed = false
+        fun destroyMapViewOnce() {
+            if (!mapViewDestroyed) {
+                mapViewDestroyed = true
+                runCatching { view?.onDestroy() }
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> view?.onStart()
                 Lifecycle.Event.ON_RESUME -> view?.onResume()
                 Lifecycle.Event.ON_PAUSE -> view?.onPause()
                 Lifecycle.Event.ON_STOP -> view?.onStop()
-                Lifecycle.Event.ON_DESTROY -> view?.onDestroy()
+                Lifecycle.Event.ON_DESTROY -> destroyMapViewOnce()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            view?.onDestroy()
+            destroyMapViewOnce()
             mapView = null
+            loadedStyle = null
         }
     }
 }
