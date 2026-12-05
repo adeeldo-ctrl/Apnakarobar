@@ -382,27 +382,6 @@ private fun ApnaKarobarApp() {
                     onClick = { showInventory = true },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Products & Inventory  •  ${products.size} products  •  ${products.count { it.isLowStock }} low stock") }
-                OutlinedButton(
-                    onClick = {
-                        val bounds = visibleMapBounds
-                        if (bounds == null) {
-                            offlineMapStatus = "Map abhi load ho raha hai; thori dair baad try karein."
-                        } else {
-                            offlineMapDownloading = true
-                            offlineMapStatus = "Offline map download shuru ho raha hai..."
-                            OfflineMapDownloader.start(context, bounds,
-                                onProgress = { message -> offlineMapStatus = message },
-                                onFinished = { message ->
-                                    offlineMapStatus = message
-                                    offlineMapDownloading = false
-                                })
-                        }
-                    },
-                    enabled = !offlineMapDownloading && visibleMapBounds != null,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (offlineMapDownloading) "Downloading map area..." else "Download this map area for offline use") }
-                Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(backupStatus, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
