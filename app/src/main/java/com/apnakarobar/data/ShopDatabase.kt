@@ -272,12 +272,6 @@ class ShopDatabase(context: Context) :
                     }
                 }
             }
-            // Recalculate balances from transaction history to keep restored totals consistent.
-            db.execSQL("""
-                UPDATE shops SET
-                    total_sales = COALESCE((SELECT SUM(amount) FROM transactions WHERE shop_id = shops.id AND type = 'SALE'), total_sales),
-                    total_paid = COALESCE((SELECT SUM(amount) FROM transactions WHERE shop_id = shops.id AND type = 'PAYMENT'), total_paid)
-            """.trimIndent())
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
