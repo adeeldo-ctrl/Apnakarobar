@@ -81,7 +81,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
-import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -105,11 +104,9 @@ import org.maplibre.geojson.Point
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Initialize MapLibre before Compose can create any MapView.
-        // This prevents MapView initialization before SDK setup.
-        runCatching {
-            MapLibre.getInstance(this, "", WellKnownTileServer.MapLibre)
-        }
+        // Official MapLibre initialization. OpenFreeMap styles need no API key.
+        // Do not swallow initialization errors: surface them during startup.
+        MapLibre.getInstance(this)
         setContent { ApnaKarobarApp() }
     }
 }
@@ -351,29 +348,23 @@ private fun ApnaKarobarApp() {
                     }
                     Button(onClick = {
                         activeScreen = "map"
-                        runCatching {
-                            MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
-                        }.onSuccess {
-                            mapInitializationError = null
-                            mapLoadMessage = "Map view tayar ho raha hai; server response abhi confirm nahi hua."
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                if (mapLoadMessage == "Map view tayar ho raha hai; server response abhi confirm nahi hua.") {
-                                    mapLoadMessage = "MapLibre ne 10 seconds mein map loading request start nahi ki. Is liye internet usage 0 hai."
-                                }
-                            }, 10_000)
-                            showMap = true
-                            val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                            val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                            if (fine || coarse) {
-                                getLastKnownLocation(context)?.let { location ->
-                                    currentLocation = LatLng(location.latitude, location.longitude)
-                                    locationMessage = "Aapki current location map par show ho rahi hai"
-                                } ?: run { locationMessage = "GPS location abhi available nahi; location button dabayein." }
-                            } else {
-                                locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        mapInitializationError = null
+                        mapLoadMessage = "Map view tayar ho raha hai; server response abhi confirm nahi hua."
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            if (mapLoadMessage == "Map view tayar ho raha hai; server response abhi confirm nahi hua.") {
+                                mapLoadMessage = "MapLibre ne 10 seconds mein map loading request start nahi ki. Is liye internet usage 0 hai."
                             }
-                        }.onFailure { error ->
-                            mapInitializationError = "Map load nahi ho saka: " + generateSequence(error) { it.cause }.take(5).joinToString(" → ") { cause -> cause.javaClass.simpleName + (cause.message?.let { ": $it" } ?: "") }
+                        }, 10_000)
+                        showMap = true
+                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) {
+                            getLastKnownLocation(context)?.let { location ->
+                                currentLocation = LatLng(location.latitude, location.longitude)
+                                locationMessage = "Aapki current location map par show ho rahi hai"
+                            } ?: run { locationMessage = "GPS location abhi available nahi; location button dabayein." }
+                        } else {
+                            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         }
                     }, modifier = Modifier.weight(1f)) {
                         Text("Map")
@@ -421,7 +412,8 @@ private fun ApnaKarobarApp() {
                                 shops = nearbyShops,
                                 onMapError = { message -> mapLoadMessage = "Map error: $message" },
                                 onMapRequestStarted = { mapLoadMessage = "Map server se data request shuru ho gayi hai..." },
-                                onStyleLoaded = { mapLoadMessage = null },
+                                onStyleLoaded = { mapLoadMessage = "Map style load ho gaya; tiles render hone ka intezar..." },
+                                onMapRendered = { mapLoadMessage = "Map tiles render ho gaye" },
                                 currentLocation = currentLocation,
                                 onBoundsChanged = { visibleMapBounds = it },
                                 onMapTap = {
@@ -887,6 +879,7 @@ private fun MapPanel(
     onMapError: (String) -> Unit,
     onMapRequestStarted: () -> Unit,
     onStyleLoaded: () -> Unit,
+    onMapRendered: () -> Unit,
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
@@ -909,6 +902,7 @@ private fun MapPanel(
                 if (initialState.isAtLeast(Lifecycle.State.STARTED)) view.onStart()
                 if (initialState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume()
                 view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
+                view.addOnDidFinishLoadingMapListener { onMapRendered() }
                 view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
                 view.getMapAsync { map ->
                     map.cameraPosition = CameraPosition.Builder()
