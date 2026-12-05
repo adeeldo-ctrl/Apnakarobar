@@ -330,6 +330,27 @@ private fun ApnaKarobarApp() {
                     }
                 }
 
+                Button(
+                    onClick = {
+                        if (showMap) {
+                            showMap = false
+                        } else {
+                            runCatching {
+                                configureMapNetworking()
+                                MapLibre.getInstance(context.applicationContext)
+                            }.onSuccess {
+                                mapInitializationError = null
+                                showMap = true
+                            }.onFailure { error ->
+                                mapInitializationError = "Map load nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showMap) "Close map" else "Open map")
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = {
                         backupMode = "export"
