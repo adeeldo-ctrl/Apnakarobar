@@ -910,7 +910,7 @@ private fun InventoryDialog(
         title = { Text("Products & Inventory") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("\${products.size} products  •  \${products.count { it.isLowStock }} low stock")
+                Text("${products.size} products  •  ${products.count { it.isLowStock }} low stock")
                 Button(onClick = { editing = null; showProductForm = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Add product")
                 }
@@ -920,11 +920,11 @@ private fun InventoryDialog(
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(product.name, style = MaterialTheme.typography.titleSmall)
-                                Text("SKU: \${product.sku.ifBlank { "—" }}  •  \${product.stockQuantity} \${product.unit}",
+                                Text("SKU: ${product.sku.ifBlank { "—" }}  •  ${product.stockQuantity} ${product.unit}",
                                     style = MaterialTheme.typography.bodySmall)
-                                Text("Purchase Rs \${product.purchasePrice}  |  Sale Rs \${product.salePrice}",
+                                Text("Purchase Rs ${product.purchasePrice}  |  Sale Rs ${product.salePrice}",
                                     style = MaterialTheme.typography.bodySmall)
-                                Text(if (product.isLowStock) "LOW STOCK (minimum \${product.lowStockLevel})" else "Stock available",
+                                Text(if (product.isLowStock) "LOW STOCK (minimum ${product.lowStockLevel})" else "Stock available",
                                     color = if (product.isLowStock) Color(0xFFB45309) else Color(0xFF16784A),
                                     style = MaterialTheme.typography.labelSmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -997,10 +997,10 @@ private fun StockAdjustDialog(product: Product, onDismiss: () -> Unit, onSave: (
     var note by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Stock: \${product.name}") },
+        title = { Text("Stock: ${product.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Current stock: \${product.stockQuantity} \${product.unit}")
+                Text("Current stock: ${product.stockQuantity} ${product.unit}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { type = "IN" }) { Text(if (type == "IN") "✓ Stock in" else "Stock in") }
                     OutlinedButton(onClick = { type = "OUT" }) { Text(if (type == "OUT") "✓ Stock out" else "Stock out") }
