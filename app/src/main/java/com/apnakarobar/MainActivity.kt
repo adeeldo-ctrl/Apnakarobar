@@ -420,7 +420,7 @@ private fun ApnaKarobarApp() {
             },
             onCameraPhoto = {
                 showShopDetails = false
-                cameraPhotoLauncher.launch()
+                cameraPhotoLauncher.launch(null)
             },
             onGalleryPhoto = {
                 showShopDetails = false
