@@ -77,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
+import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
@@ -358,7 +359,7 @@ private fun ApnaKarobarApp() {
                         activeScreen = "map"
                         runCatching {
                             configureMapNetworking()
-                            MapLibre.getInstance(context.applicationContext)
+                            MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
                         }.onSuccess {
                             mapInitializationError = null
                             showMap = true
