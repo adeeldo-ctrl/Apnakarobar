@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.apnakarobar.data.BackupManager
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
+import com.apnakarobar.data.ShopTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +105,11 @@ private fun ApnaKarobarApp() {
     var backupMode by remember { mutableStateOf("export") }
     var backupPassword by remember { mutableStateOf("") }
     var backupStatus by remember { mutableStateOf("Customer data sirf is phone mein rahega.") }
+    var selectedShop by remember { mutableStateOf<Shop?>(null) }
+    var selectedTransactions by remember { mutableStateOf(emptyList<ShopTransaction>()) }
+    var showShopDetails by remember { mutableStateOf(false) }
+    var transactionType by remember { mutableStateOf("SALE") }
+    var showTransactionDialog by remember { mutableStateOf(false) }
 
     suspend fun refreshShops() {
         shops = withContext(Dispatchers.IO) { database.getShops() }
@@ -280,6 +286,55 @@ private fun ApnaKarobarApp() {
         }
     }
 
+    if (showShopDetails && selectedShop != null) {
+        ShopDetailDialog(
+            shop = selectedShop!!,
+            transactions = selectedTransactions,
+            onDismiss = { showShopDetails = false },
+            onAddSale = {
+                transactionType = "SALE"
+                showShopDetails = false
+                showTransactionDialog = true
+            },
+            onAddPayment = {
+                transactionType = "PAYMENT"
+                showShopDetails = false
+                showTransactionDialog = true
+            }
+        )
+    }
+
+    if (showTransactionDialog && selectedShop != null) {
+        TransactionEntryDialog(
+            type = transactionType,
+            onDismiss = { showTransactionDialog = false },
+            onSave = { amount, quantity, unitPrice, note ->
+                val shopId = selectedShop!!.id
+                scope.launch {
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            if (transactionType == "SALE") {
+                                database.addSale(shopId, amount, quantity, unitPrice, note)
+                            } else {
+                                database.addPayment(shopId, amount, note)
+                            }
+                        }
+                    }
+                    if (result.isSuccess) {
+                        refreshShops()
+                        selectedShop = shops.firstOrNull { it.id == shopId }
+                        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
+                        showTransactionDialog = false
+                        showShopDetails = true
+                        locationMessage = if (transactionType == "SALE") "Sale record save ho gaya" else "Payment record save ho gaya"
+                    } else {
+                        locationMessage = "Record save nahi hua: ${result.exceptionOrNull()?.message}"
+                    }
+                }
+            }
+        )
+    }
+
     if (showBackupDialog) {
         AlertDialog(
             onDismissRequest = { showBackupDialog = false },
@@ -343,6 +398,99 @@ private fun ApnaKarobarApp() {
             }
         )
     }
+}
+
+
+@Composable
+private fun ShopDetailDialog(
+    shop: Shop,
+    transactions: List<ShopTransaction>,
+    onDismiss: () -> Unit,
+    onAddSale: () -> Unit,
+    onAddPayment: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(shop.displayName) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Owner: ${shop.owner.ifBlank { "Not added" }}")
+                Text("Phone: ${shop.phone.ifBlank { "Not added" }}")
+                Text("Total maal: Rs ${"%.2f".format(shop.totalSales)}")
+                Text("Total payment: Rs ${"%.2f".format(shop.totalPaid)}")
+                Text(
+                    "Baqaya: Rs ${"%.2f".format(shop.balance)}",
+                    color = if (shop.balance > 0) Color(0xFFB45309) else Color(0xFF16784A)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onAddSale, modifier = Modifier.weight(1f)) { Text("Add sale") }
+                    OutlinedButton(onClick = onAddPayment, modifier = Modifier.weight(1f)) { Text("Payment") }
+                }
+                Text("Transaction history", style = MaterialTheme.typography.titleSmall)
+                if (transactions.isEmpty()) {
+                    Text("Abhi koi sale ya payment record nahi.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    transactions.take(8).forEach { item ->
+                        Text(
+                            "${item.type}: Rs ${"%.2f".format(item.amount)}  •  ${java.text.SimpleDateFormat("dd MMM yy", java.util.Locale.getDefault()).format(java.util.Date(item.createdAt))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (item.type == "SALE") Color(0xFFB45309) else Color(0xFF16784A)
+                        )
+                        if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { OutlinedButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun TransactionEntryDialog(
+    type: String,
+    onDismiss: () -> Unit,
+    onSave: (Double, Double, Double, String) -> Unit
+) {
+    var amount by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("") }
+    var unitPrice by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val parsedAmount = amount.toDoubleOrNull() ?: 0.0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (type == "SALE") "Add maal / sale" else "Record payment") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it },
+                    label = { Text(if (type == "SALE") "Total sale amount (Rs)" else "Payment amount (Rs)") },
+                    singleLine = true
+                )
+                if (type == "SALE") {
+                    OutlinedTextField(value = quantity, onValueChange = { quantity = it },
+                        label = { Text("Quantity (optional)") }, singleLine = true)
+                    OutlinedTextField(value = unitPrice, onValueChange = { unitPrice = it },
+                        label = { Text("Unit price (optional)") }, singleLine = true)
+                }
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") })
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = parsedAmount > 0,
+                onClick = {
+                    onSave(
+                        parsedAmount,
+                        quantity.toDoubleOrNull() ?: 0.0,
+                        unitPrice.toDoubleOrNull() ?: 0.0,
+                        note
+                    )
+                }
+            ) { Text("Save record") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
