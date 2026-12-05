@@ -5,6 +5,8 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import android.util.Base64
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -26,7 +28,16 @@ object BackupManager {
 
     fun export(context: Context, database: ShopDatabase, destination: Uri, password: CharArray) {
         require(password.size >= 8) { "Password kam az kam 8 characters ka hona chahiye." }
-        val plain = database.exportJson().toByteArray(Charsets.UTF_8)
+        val root = JSONObject(database.exportJson())
+        val shops = root.getJSONArray("shops")
+        for (index in 0 until shops.length()) {
+            val item = shops.getJSONObject(index)
+            val path = item.optString("photoPath").takeIf { it.isNotBlank() && it != "null" }
+            val photo = path?.let { File(it) }?.takeIf { it.isFile }
+            if (photo != null) item.put("photoData", Base64.encodeToString(photo.readBytes(), Base64.NO_WRAP))
+            item.remove("photoPath")
+        }
+        val plain = root.toString().toByteArray(Charsets.UTF_8)
         val salt = ByteArray(SALT_BYTES).also(random::nextBytes)
         val iv = ByteArray(IV_BYTES).also(random::nextBytes)
         val key = deriveKey(password, salt)
@@ -59,7 +70,24 @@ object BackupManager {
         cipher.init(Cipher.DECRYPT_MODE, deriveKey(password, salt), GCMParameterSpec(128, iv))
         cipher.updateAAD(MAGIC)
         val plain = cipher.doFinal(encrypted)
-        database.restoreJson(String(plain, Charsets.UTF_8))
+        val root = JSONObject(String(plain, Charsets.UTF_8))
+        val shops = root.getJSONArray("shops")
+        val photoDirectory = File(context.filesDir, "shop_photos").apply { mkdirs() }
+        for (index in 0 until shops.length()) {
+            val item = shops.getJSONObject(index)
+            val encoded = item.optString("photoData")
+            if (encoded.isNotBlank() && encoded != "null") {
+                val photoBytes = Base64.decode(encoded, Base64.DEFAULT)
+                val shopId = item.optLong("id", index.toLong())
+                val destination = File(photoDirectory, "shop_$shopId.jpg")
+                destination.writeBytes(photoBytes)
+                item.put("photoPath", destination.absolutePath)
+            } else {
+                item.put("photoPath", JSONObject.NULL)
+            }
+            item.remove("photoData")
+        }
+        database.restoreJson(root.toString())
     }
 
     private fun deriveKey(password: CharArray, salt: ByteArray): SecretKeySpec {
