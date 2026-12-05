@@ -104,8 +104,12 @@ import org.maplibre.geojson.Point
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep map networking out of the app startup path. The map is optional
-        // and is initialized only after the user explicitly opens it.
+        // Initialize MapLibre before Compose can create any MapView.
+        // This prevents MapView initialization before SDK setup.
+        runCatching {
+            configureMapNetworking()
+            MapLibre.getInstance(this, "", WellKnownTileServer.MapLibre)
+        }
         setContent { ApnaKarobarApp() }
     }
 }
