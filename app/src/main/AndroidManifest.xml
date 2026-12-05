@@ -9,6 +9,8 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:label="Apna Karobar"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
