@@ -1511,8 +1511,11 @@ private fun MapPanel(
                 val midpoint = routePoints[routePoints.size / 2]
                 map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(midpoint, 14.5))
             }
-            directionStatus = "Route map par show ho raha hai."
-            if (!routeData.second) onRouteStatus(directionStatus)
+            directionStatus = if (routeData.second)
+                "Offline direction map par show ho rahi hai."
+            else
+                "Road direction map par show ho rahi hai."
+            onRouteStatus(directionStatus)
         }
         routeLoading = false
     }
