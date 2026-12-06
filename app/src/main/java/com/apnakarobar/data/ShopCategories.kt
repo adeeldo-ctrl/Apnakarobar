@@ -1,0 +1,60 @@
+package com.apnakarobar.data
+
+data class ShopCategory(val key: String, val title: String, val icon: String)
+
+object ShopCategories {
+    val all = listOf(
+        ShopCategory("kirana", "Kiryana", "🛍️"),
+        ShopCategory("supermarket", "Supermarket", "🛒"),
+        ShopCategory("wholesale", "Wholesale store", "🏭"),
+        ShopCategory("department", "Department store", "🏬"),
+        ShopCategory("convenience", "Convenience store", "🏪"),
+        ShopCategory("bakery", "Bakery", "🥖"),
+        ShopCategory("sweets", "Sweets shop", "🍬"),
+        ShopCategory("restaurant", "Restaurant", "🍽️"),
+        ShopCategory("fast_food", "Fast food", "🍔"),
+        ShopCategory("tea", "Tea shop", "☕"),
+        ShopCategory("fruit", "Fruit shop", "🍎"),
+        ShopCategory("vegetable", "Vegetable shop", "🥦"),
+        ShopCategory("meat", "Meat shop", "🥩"),
+        ShopCategory("chicken", "Chicken shop", "🍗"),
+        ShopCategory("fish", "Fish shop", "🐟"),
+        ShopCategory("pharmacy", "Pharmacy", "💊"),
+        ShopCategory("medical", "Medical store", "🩺"),
+        ShopCategory("clinic", "Clinic", "🏥"),
+        ShopCategory("dental", "Dental clinic", "🦷"),
+        ShopCategory("optical", "Optical shop", "👓"),
+        ShopCategory("mobile", "Mobile shop", "📱"),
+        ShopCategory("electronics", "Electronics", "🔌"),
+        ShopCategory("computer", "Computer shop", "💻"),
+        ShopCategory("accessories", "Mobile accessories", "🎧"),
+        ShopCategory("repair", "Repair centre", "🛠️"),
+        ShopCategory("hardware", "Hardware", "🔨"),
+        ShopCategory("paint", "Paint shop", "🎨"),
+        ShopCategory("electrical", "Electrical store", "💡"),
+        ShopCategory("plumbing", "Plumbing", "🚰"),
+        ShopCategory("building", "Building materials", "🧱"),
+        ShopCategory("auto_parts", "Auto parts", "⚙️"),
+        ShopCategory("car_mechanic", "Car mechanic", "🚗"),
+        ShopCategory("bike_mechanic", "Motorcycle mechanic", "🏍️"),
+        ShopCategory("tyre", "Tyre shop", "🛞"),
+        ShopCategory("car_wash", "Car wash", "🧽"),
+        ShopCategory("clothing", "Clothing", "👕"),
+        ShopCategory("shoes", "Shoes", "👟"),
+        ShopCategory("tailor", "Tailor", "🧵"),
+        ShopCategory("cosmetics", "Cosmetics", "💄"),
+        ShopCategory("salon", "Salon", "💇"),
+        ShopCategory("stationery", "Stationery", "✏️"),
+        ShopCategory("books", "Book shop", "📚"),
+        ShopCategory("toys", "Toys", "🧸"),
+        ShopCategory("furniture", "Furniture", "🛋️"),
+        ShopCategory("crockery", "Crockery", "🥣"),
+        ShopCategory("gift", "Gift shop", "🎁"),
+        ShopCategory("home_decor", "Home decor", "🪴"),
+        ShopCategory("agriculture", "Agriculture store", "🌾"),
+        ShopCategory("seeds", "Seeds & fertilizer", "🌱"),
+        ShopCategory("pet", "Pet shop", "🐾")
+    )
+
+    fun find(key: String): ShopCategory = all.firstOrNull { it.key == key } ?: all.first()
+}
