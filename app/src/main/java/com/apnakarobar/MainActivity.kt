@@ -1462,7 +1462,7 @@ private fun MapPanel(
         // the online router is only a fallback when local road coverage is missing.
         val routeResult = withContext(Dispatchers.IO) {
             runCatching {
-                val offlinePoints = OfflineRoadRouter.route(context, origin, destination)
+                val offlinePoints = OfflineRoadRouter.route(context, origin, LatLng(destination.latitude, destination.longitude))
                 if (offlinePoints != null) {
                     offlinePoints to true
                 } else {
