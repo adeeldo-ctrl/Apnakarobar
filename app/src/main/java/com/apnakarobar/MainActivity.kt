@@ -776,11 +776,11 @@ private fun ApnaKarobarApp() {
         EditShopDialog(
             shop = selectedShop!!,
             onDismiss = { showEditShopDialog = false },
-            onSave = { name, owner, phone, notes ->
+            onSave = { name, owner, phone, notes, categoryKey ->
                 val current = selectedShop!!
                 scope.launch {
                     withContext(Dispatchers.IO) {
-                        database.updateShop(current.copy(name = name, owner = owner, phone = phone, notes = notes))
+                        database.updateShop(current.copy(name = name, owner = owner, phone = phone, notes = notes, categoryKey = categoryKey))
                     }
                     refreshShops()
                     selectedShop = shops.firstOrNull { it.id == current.id }
@@ -909,12 +909,14 @@ private fun SummaryValue(label: String, amount: Double, modifier: Modifier = Mod
 private fun EditShopDialog(
     shop: Shop,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    onSave: (String, String, String, String, String) -> Unit
 ) {
     var name by remember(shop.id) { mutableStateOf(shop.name) }
     var owner by remember(shop.id) { mutableStateOf(shop.owner) }
     var phone by remember(shop.id) { mutableStateOf(shop.phone) }
     var notes by remember(shop.id) { mutableStateOf(shop.notes) }
+    var categoryKey by remember(shop.id) { mutableStateOf(shop.categoryKey) }
+    val selectedCategory = ShopCategories.find(categoryKey)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit shop details") },
@@ -925,10 +927,34 @@ private fun EditShopDialog(
                 OutlinedTextField(name, { name = it }, label = { Text("Shop name") }, singleLine = true)
                 OutlinedTextField(owner, { owner = it }, label = { Text("Owner name") }, singleLine = true)
                 OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                Text("Business icon", style = MaterialTheme.typography.labelLarge)
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text("${selectedCategory.icon}  ${selectedCategory.title}",
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        style = MaterialTheme.typography.titleSmall)
+                }
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(170.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(ShopCategories.all.chunked(2), key = { it.first().key }) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { category ->
+                                val selected = category.key == categoryKey
+                                if (selected) Button(
+                                    onClick = { categoryKey = category.key },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("${category.icon} ${category.title}", style = MaterialTheme.typography.labelSmall) }
+                                else OutlinedButton(
+                                    onClick = { categoryKey = category.key },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("${category.icon} ${category.title}", style = MaterialTheme.typography.labelSmall) }
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(notes, { notes = it }, label = { Text("Address / notes") })
             }
         },
-        confirmButton = { Button(onClick = { onSave(name, owner, phone, notes) }) { Text("Save changes") } },
+        confirmButton = { Button(onClick = { onSave(name, owner, phone, notes, categoryKey) }) { Text("Save changes") } },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
