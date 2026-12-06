@@ -22,9 +22,15 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import java.io.File
 import java.io.FileOutputStream
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
@@ -39,6 +45,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -49,6 +57,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -146,6 +156,7 @@ private fun ApnaKarobarApp() {
     val database = remember { ShopDatabase(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var shops by remember { mutableStateOf(emptyList<Shop>()) }
+    var darkTheme by remember { mutableStateOf(context.getSharedPreferences("apna_karobar_ui", android.content.Context.MODE_PRIVATE).getBoolean("dark_mode", false)) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showAddShopPrompt by remember { mutableStateOf(false) }
     var pendingShopPoint by remember { mutableStateOf<LatLng?>(null) }
@@ -304,7 +315,13 @@ private fun ApnaKarobarApp() {
         }
     }
 
-    MaterialTheme(colorScheme = lightColorScheme(
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(
+        primary = Color(0xFF75D6AA),
+        secondary = Color(0xFF8CC7F0),
+        background = Color(0xFF101714),
+        surface = Color(0xFF19231E),
+        surfaceVariant = Color(0xFF29372F)
+    ) else lightColorScheme(
         primary = Color(0xFF176B4A),
         secondary = Color(0xFF3979A8),
         background = Color(0xFFF3F6F4),
@@ -329,6 +346,14 @@ private fun ApnaKarobarApp() {
                         }
                     },
                     actions = {
+                        IconButton(onClick = {
+                            darkTheme = !darkTheme
+                            context.getSharedPreferences("apna_karobar_ui", android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean("dark_mode", darkTheme).apply()
+                        }) {
+                            Icon(if (darkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = if (darkTheme) "Switch to light mode" else "Switch to dark mode")
+                        }
                         if (activeScreen == "map") {
                             TextButton(onClick = { activeScreen = "list"; showMap = false; searchQuery = "" }) {
                                 Text("Close")
@@ -485,6 +510,7 @@ private fun ApnaKarobarApp() {
                                     }
                                 },
                                 focusedShop = focusedShop,
+                                darkMode = darkTheme,
                                 modifier = Modifier.fillMaxSize()
                             )
                             OutlinedButton(
