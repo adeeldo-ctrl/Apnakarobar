@@ -1457,7 +1457,7 @@ private fun MapPanel(
         onRouteStatus(directionStatus)
         val prefs = context.getSharedPreferences("apna_karobar_routes", android.content.Context.MODE_PRIVATE)
         val cacheKey = "route_${destination.id}"
-        val routePoints = withContext(Dispatchers.IO) {
+        val routeResult = withContext(Dispatchers.IO) {
             runCatching {
                 val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
                 val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -1467,8 +1467,7 @@ private fun MapPanel(
                 }
                 try {
                     val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    val root = JSONObject(body)
-                    val coordinates = root.getJSONArray("routes").getJSONObject(0)
+                    val coordinates = JSONObject(body).getJSONArray("routes").getJSONObject(0)
                         .getJSONObject("geometry").getJSONArray("coordinates")
                     val points = (0 until coordinates.length()).map { index ->
                         val pair = coordinates.getJSONArray(index)
@@ -1480,33 +1479,34 @@ private fun MapPanel(
                         .put("destinationLon", destination.longitude)
                         .put("coordinates", coordinates)
                     prefs.edit().putString(cacheKey, cache.toString()).apply()
-                    points
+                    points to false
                 } finally { connection.disconnect() }
-            }.getOrElse {
-                runCatching {
-                    val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("No saved route"))
-                    val oldOrigin = LatLng(cache.getDouble("originLat"), cache.getDouble("originLon"))
-                    val oldDestination = LatLng(cache.getDouble("destinationLat"), cache.getDouble("destinationLon"))
-                    val distance = FloatArray(1)
-                    android.location.Location.distanceBetween(
-                        origin.latitude, origin.longitude, oldOrigin.latitude, oldOrigin.longitude, distance
-                    )
-                    require(distance[0] <= 150f) { "Saved route starts too far from current location" }
-                    require(kotlin.math.abs(oldDestination.latitude - destination.latitude) < 0.00001 &&
-                        kotlin.math.abs(oldDestination.longitude - destination.longitude) < 0.00001) { "Saved route destination changed" }
-                    val coords = cache.getJSONArray("coordinates")
-                    (0 until coords.length()).map { index ->
-                        val pair = coords.getJSONArray(index)
-                        LatLng(pair.getDouble(1), pair.getDouble(0))
-                    }
-                }.onSuccess { onRouteStatus("Internet nahi hai — qareebi saved route offline dikhaya ja raha hai.") }
-                 .getOrElse { throw it }
+            }.recoverCatching {
+                val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("No saved route"))
+                val oldOrigin = LatLng(cache.getDouble("originLat"), cache.getDouble("originLon"))
+                val oldDestination = LatLng(cache.getDouble("destinationLat"), cache.getDouble("destinationLon"))
+                val distance = FloatArray(1)
+                android.location.Location.distanceBetween(
+                    origin.latitude, origin.longitude, oldOrigin.latitude, oldOrigin.longitude, distance
+                )
+                require(distance[0] <= 150f) { "Saved route starts too far from current location" }
+                require(kotlin.math.abs(oldDestination.latitude - destination.latitude) < 0.00001 &&
+                    kotlin.math.abs(oldDestination.longitude - destination.longitude) < 0.00001) { "Saved route destination changed" }
+                val coords = cache.getJSONArray("coordinates")
+                val points = (0 until coords.length()).map { index ->
+                    val pair = coords.getJSONArray(index)
+                    LatLng(pair.getDouble(1), pair.getDouble(0))
+                }
+                points to true
             }
-        }.onFailure { error ->
+        }
+        val routeData = routeResult.onFailure {
             directionStatus = "Route nahi mil saka: internet check karein ya GPS dobara hasil karein."
             onRouteStatus(directionStatus)
         }.getOrNull()
-        if (routePoints != null && routePoints.size >= 2) {
+        if (routeData != null) {
+            val routePoints = routeData.first
+            if (routeData.second) onRouteStatus("Internet nahi hai — qareebi saved route offline dikhaya ja raha hai.")
             val routeStyle = loadedStyle
             val source = routeStyle?.getSource("route-source") as? GeoJsonSource
             source?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(routePoints.map {
@@ -1516,8 +1516,8 @@ private fun MapPanel(
                 val midpoint = routePoints[routePoints.size / 2]
                 map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(midpoint, 14.5))
             }
-            directionStatus = if (routePoints.size > 2) "Route map par show ho raha hai." else "Route map par show ho raha hai."
-            if (directionStatus.isNotBlank()) onRouteStatus(directionStatus)
+            directionStatus = "Route map par show ho raha hai."
+            if (!routeData.second) onRouteStatus(directionStatus)
         }
         routeLoading = false
     }
