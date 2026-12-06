@@ -384,7 +384,8 @@ private fun ApnaKarobarApp() {
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { activeScreen = "list"; showMap = false }, modifier = Modifier.weight(1f)) {
-                        Text("Dukandar List")
+                        Text("Dukandar List", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelLarge)
                     }
                     Button(onClick = {
                         activeScreen = "map"
@@ -408,7 +409,8 @@ private fun ApnaKarobarApp() {
                             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         }
                     }, modifier = Modifier.weight(1f)) {
-                        Text("Map")
+                        Text("Open Map", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -417,17 +419,18 @@ private fun ApnaKarobarApp() {
                         backupMode = "export"
                         backupPassword = ""
                         showBackupDialog = true
-                    }, modifier = Modifier.weight(1f)) { Text("Create backup") }
+                    }, modifier = Modifier.weight(1f)) { Text("Create backup", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
                     OutlinedButton(onClick = {
                         backupMode = "restore"
                         backupPassword = ""
                         showBackupDialog = true
-                    }, modifier = Modifier.weight(1f)) { Text("Restore backup") }
+                    }, modifier = Modifier.weight(1f)) { Text("Restore backup", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
                 }
                 OutlinedButton(
                     onClick = { showInventory = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Products & Inventory  •  ${products.size} products  •  ${products.count { it.isLowStock }} low stock") }
+                ) { Text("Products & Inventory  •  ${products.size} items  •  ${products.count { it.isLowStock }} low stock",
+                    maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelLarge) }
                 Text(backupStatus, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(locationMessage, style = MaterialTheme.typography.labelMedium,
@@ -590,32 +593,82 @@ private fun ApnaKarobarApp() {
                                         }
                                     }
                                 }
+                            } else if (showShopDetails && selectedShop != null) {
+                                val shop = selectedShop!!
+                                Card(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth().padding(10.dp),
+                                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(shop.displayName, style = MaterialTheme.typography.titleMedium,
+                                                    maxLines = 1)
+                                                Text("Owner: ${shop.owner.ifBlank { "Not added" }}  •  ${shop.phone.ifBlank { "No phone" }}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1)
+                                            }
+                                            TextButton(onClick = { showShopDetails = false }) { Text("Close") }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SummaryValue("Total maal", shop.totalSales, Modifier.weight(1f))
+                                            SummaryValue("Payment", shop.totalPaid, Modifier.weight(1f))
+                                            SummaryValue("Baqaya", shop.balance, Modifier.weight(1f))
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(onClick = {
+                                                showShopDetails = false
+                                                showEditShopDialog = true
+                                            }, modifier = Modifier.weight(1f)) {
+                                                Text("Edit", maxLines = 1, softWrap = false)
+                                            }
+                                            Button(onClick = {
+                                                transactionType = "SALE"
+                                                showShopDetails = false
+                                                showTransactionDialog = true
+                                            }, modifier = Modifier.weight(1f)) {
+                                                Text("Add sale", maxLines = 1, softWrap = false)
+                                            }
+                                            OutlinedButton(onClick = {
+                                                transactionType = "PAYMENT"
+                                                showShopDetails = false
+                                                showTransactionDialog = true
+                                            }, modifier = Modifier.weight(1f)) {
+                                                Text("Payment", maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = {
+                                                val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving")
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                                    .onFailure { locationMessage = "Direction app open nahi hui: ${it.message}" }
+                                            }, modifier = Modifier.weight(1f)) {
+                                                Text("Direction", maxLines = 1, softWrap = false)
+                                            }
+                                            OutlinedButton(onClick = { deleteShopTarget = shop; showShopDetails = false },
+                                                modifier = Modifier.weight(1f)) {
+                                                Text("Delete shop", maxLines = 1, softWrap = false)
+                                            }
+                                        }
+                                    }
+                                }
                             } else Card(
                                 modifier = Modifier.align(Alignment.BottomCenter)
                                     .fillMaxWidth().padding(10.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text("Saved dukandar: ${nearbyShops.size}",
                                         style = MaterialTheme.typography.labelMedium)
-                                    if (focusedShop != null) {
-                                        Text("${ShopCategories.find(focusedShop!!.categoryKey).icon}  ${focusedShop!!.displayName}",
-                                            style = MaterialTheme.typography.titleSmall)
-                                        OutlinedButton(
-                                            onClick = {
-                                                val shop = focusedShop!!
-                                                val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving")
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                                }.onFailure {
-                                                    locationMessage = "Direction app open nahi hui: ${it.message}"
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) { Text("Direction") }
-                                    }
                                     OutlinedButton(
                                         onClick = {
                                             val bounds = visibleMapBounds
@@ -636,7 +689,7 @@ private fun ApnaKarobarApp() {
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(if (offlineMapDownloading) "Downloading map area..."
-                                            else "Download this map area for offline use")
+                                            else "Download offline map area", maxLines = 1, softWrap = false)
                                     }
                                     if (offlineMapDownloading || offlineMapStatus != "Offline map: current area download karein") {
                                         Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall)
@@ -727,7 +780,7 @@ private fun ApnaKarobarApp() {
         )
     }
 
-    if (showShopDetails && selectedShop != null) {
+    if (showShopDetails && selectedShop != null && activeScreen != "map") {
         ShopDetailDialog(
             shop = selectedShop!!,
             transactions = selectedTransactions,
