@@ -459,6 +459,27 @@ private fun ApnaKarobarApp() {
                                 focusedShop = focusedShop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            OutlinedButton(
+                                onClick = {
+                                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                    if (fine || coarse) {
+                                        getLastKnownLocation(context)?.let { location ->
+                                            currentLocation = LatLng(location.latitude, location.longitude)
+                                            locationMessage = "Current location map par show ho rahi hai"
+                                        } ?: run { locationMessage = "GPS location abhi available nahi" }
+                                    } else {
+                                        locationPermission.launch(arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        ))
+                                    }
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)
+                            ) {
+                                Icon(Icons.Default.MyLocation, contentDescription = null)
+                                Text(" My location")
+                            }
                             Column(
                                 modifier = Modifier.align(Alignment.TopCenter)
                                     .fillMaxWidth().padding(10.dp),
