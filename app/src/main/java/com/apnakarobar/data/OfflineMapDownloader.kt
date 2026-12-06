@@ -44,7 +44,8 @@ object OfflineMapDownloader {
                             }
                             if (status.isComplete) {
                                 offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                                onFinished("Offline map save ho gaya: ${status.completedTileCount} tiles, %.1f MB.".format(sizeMb))
+                                onProgress("Map tiles save ho gaye. Ab offline road directions ka data download ho raha hai...")
+                                OfflineRoadRouter.download(context.applicationContext, bounds, onProgress, onFinished)
                             } else {
                                 val total = if (status.isRequiredResourceCountPrecise) status.requiredResourceCount else 0L
                                 val progress = if (total > 0) " (${status.completedResourceCount}/$total resources)" else ""
