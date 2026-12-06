@@ -1208,10 +1208,14 @@ private fun MapPanel(
 
     LaunchedEffect(pendingPoint, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
-        val feature = pendingPoint?.let {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
-        } ?: FeatureCollection.fromFeatures(emptyList<Feature>())
-        (style.getSource("pending-source") as? GeoJsonSource)?.setGeoJson(feature)
+        val source = style.getSource("pending-source") as? GeoJsonSource ?: return@LaunchedEffect
+        if (pendingPoint == null) {
+            source.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
+        } else {
+            source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(
+                pendingPoint.longitude, pendingPoint.latitude
+            )))
+        }
     }
 
     LaunchedEffect(focusedShop, loadedStyle) {
