@@ -425,13 +425,9 @@ private fun ApnaKarobarApp() {
 
                 if (activeScreen == "map") {
                     if (showMap) {
-                        val nearbyShops = currentLocation?.let { user ->
-                            shops.filter { shop ->
-                                val distance = FloatArray(1)
-                                Location.distanceBetween(user.latitude, user.longitude, shop.latitude, shop.longitude, distance)
-                                distance[0] <= 10000f
-                            }
-                        } ?: shops
+                        // Keep every saved shop available to the map. A 10 km
+                        // GPS filter hid valid saved locations from the map source.
+                        val nearbyShops = shops
                         val mapSearchResults = nearbyShops.filter {
                             it.name.contains(searchQuery, ignoreCase = true) ||
                                 it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -598,7 +594,7 @@ private fun ApnaKarobarApp() {
                                     modifier = Modifier.fillMaxWidth().padding(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text("Qareebi dukandar: ${nearbyShops.size}",
+                                    Text("Saved dukandar: ${nearbyShops.size}",
                                         style = MaterialTheme.typography.labelMedium)
                                     OutlinedButton(
                                         onClick = {
