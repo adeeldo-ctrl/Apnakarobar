@@ -627,7 +627,9 @@ private fun ApnaKarobarApp() {
                                         Text(if (offlineMapDownloading) "Downloading map area..."
                                             else "Download this map area for offline use")
                                     }
-                                    Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall)
+                                    if (offlineMapDownloading || offlineMapStatus != "Offline map: current area download karein") {
+                                        Text(offlineMapStatus, style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
@@ -1448,11 +1450,11 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     )
     style.addLayer(
         SymbolLayer("shops-labels", "shops-source").withProperties(
-            iconImage(org.maplibre.android.style.expressions.Expression.get("iconImage")),
+            iconImage("{iconImage}"),
             iconSize(0.9f),
             iconAllowOverlap(true),
             iconIgnorePlacement(true),
-            textField(org.maplibre.android.style.expressions.Expression.get("name")),
+            textField("{name}"),
             textSize(13f),
             textColor("#18352A"),
             textHaloColor("#FFFFFF"),
