@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -100,7 +101,10 @@ import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
@@ -117,6 +121,10 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
+import org.maplibre.geojson.LineString
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,6 +175,7 @@ private fun ApnaKarobarApp() {
     var mapRefreshTrigger by remember { mutableStateOf(0) }
     var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
+    var showMapShopList by remember { mutableStateOf(false) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -473,6 +482,7 @@ private fun ApnaKarobarApp() {
                                     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     if (fine || coarse) {
                                         getLastKnownLocation(context)?.let { location ->
+                                            focusedShop = null
                                             currentLocation = LatLng(location.latitude, location.longitude)
                                             locationMessage = "Current location map par show ho rahi hai"
                                         } ?: run { locationMessage = "GPS location abhi available nahi" }
@@ -513,13 +523,13 @@ private fun ApnaKarobarApp() {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        modifier = Modifier.weight(1f),
-                                        label = { Text("Map par dukandar search karein") },
-                                        singleLine = true
-                                    )
+                                    OutlinedButton(
+                                        onClick = { showMapShopList = !showMapShopList; searchQuery = "" },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Default.Search, contentDescription = "Search saved shops")
+                                        Text(if (showMapShopList) " Hide shops" else " Search saved shops")
+                                    }
                                     OutlinedButton(
                                         onClick = {
                                             mapLoadMessage = "Map dobara load karne ki request bheji ja rahi hai..."
@@ -535,7 +545,7 @@ private fun ApnaKarobarApp() {
                                         Text(" Refresh")
                                     }
                                 }
-                                if (searchQuery.isNotBlank()) {
+                                if (showMapShopList || searchQuery.isNotBlank()) {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
@@ -547,6 +557,7 @@ private fun ApnaKarobarApp() {
                                                     selectedShop = shop
                                                     focusedShop = shop
                                                     searchQuery = ""
+                                                    showMapShopList = false
                                                     scope.launch {
                                                         selectedTransactions = withContext(Dispatchers.IO) {
                                                             database.getTransactions(shop.id)
@@ -596,6 +607,15 @@ private fun ApnaKarobarApp() {
                                 ) {
                                     Text("Saved dukandar: ${nearbyShops.size}",
                                         style = MaterialTheme.typography.labelMedium)
+                                    if (focusedShop != null) {
+                                        Text("${ShopCategories.find(focusedShop!!.categoryKey).icon}  ${focusedShop!!.displayName}",
+                                            style = MaterialTheme.typography.titleSmall)
+                                        OutlinedButton(
+                                            onClick = { /* route is requested by MapPanel */ },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            enabled = false
+                                        ) { Text("Direction map par select karein") }
+                                    }
                                     OutlinedButton(
                                         onClick = {
                                             val bounds = visibleMapBounds
@@ -1093,6 +1113,9 @@ private fun MapPanel(
     // same native view, leaving its renderer without a stable lifecycle.
     val mapView = remember(context) { FiveSecondHoldMapView(context) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
+    var directionStatus by remember { mutableStateOf("Dukandar select karein, phir Direction dabayein.") }
+    var routeLoading by remember { mutableStateOf(false) }
+    val mapScope = rememberCoroutineScope()
 
     AndroidView(
         modifier = modifier,
@@ -1135,6 +1158,10 @@ private fun MapPanel(
                             style.addSource(
                                 GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>()))
                             )
+                            style.addSource(GeoJsonSource("route-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
+                            style.addLayer(LineLayer("route-line", "route-source").withProperties(
+                                lineColor("#176B4A"), lineWidth(5f)
+                            ))
                             style.addLayer(
                                 CircleLayer("pending-location-point", "pending-source").withProperties(
                                     circleColor("#E53935"),
@@ -1216,6 +1243,10 @@ private fun MapPanel(
                 style.addSource(
                     GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>()))
                 )
+                style.addSource(GeoJsonSource("route-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
+                style.addLayer(LineLayer("route-line", "route-source").withProperties(
+                    lineColor("#176B4A"), lineWidth(5f)
+                ))
                 style.addLayer(
                     CircleLayer("pending-location-point", "pending-source").withProperties(
                         circleColor("#E53935"),
@@ -1264,14 +1295,16 @@ private fun MapPanel(
         }
     }
 
-    LaunchedEffect(currentLocation, loadedStyle) {
+    LaunchedEffect(currentLocation, loadedStyle, focusedShop) {
         val user = currentLocation ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         (style.getSource("user-location-source") as? GeoJsonSource)?.setGeoJson(
             Feature.fromGeometry(Point.fromLngLat(user.longitude, user.latitude))
         )
-        mapView.getMapAsync { map ->
-            map.cameraPosition = CameraPosition.Builder().target(user).zoom(14.0).build()
+        if (focusedShop == null) {
+            mapView.getMapAsync { map ->
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(user, 15.0))
+            }
         }
     }
 
