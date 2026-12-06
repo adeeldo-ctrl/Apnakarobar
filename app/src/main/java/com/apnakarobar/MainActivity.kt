@@ -1458,53 +1458,45 @@ private fun MapPanel(
         onRouteStatus(directionStatus)
         val prefs = context.getSharedPreferences("apna_karobar_routes", android.content.Context.MODE_PRIVATE)
         val cacheKey = "route_${destination.id}"
+        // Prefer the downloaded local road graph. This is the actual offline path;
+        // the online router is only a fallback when local road coverage is missing.
         val routeResult = withContext(Dispatchers.IO) {
             runCatching {
-                val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
-                val connection = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 9000
-                    readTimeout = 12000
-                    requestMethod = "GET"
-                }
-                try {
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    val coordinates = JSONObject(body).getJSONArray("routes").getJSONObject(0)
-                        .getJSONObject("geometry").getJSONArray("coordinates")
-                    val points = (0 until coordinates.length()).map { index ->
-                        val pair = coordinates.getJSONArray(index)
-                        LatLng(pair.getDouble(1), pair.getDouble(0))
+                val offlinePoints = OfflineRoadRouter.route(context, origin, destination)
+                if (offlinePoints != null) {
+                    offlinePoints to true
+                } else {
+                    val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
+                    val connection = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 9000
+                        readTimeout = 12000
+                        requestMethod = "GET"
                     }
-                    val cache = JSONObject().put("originLat", origin.latitude)
-                        .put("originLon", origin.longitude)
-                        .put("destinationLat", destination.latitude)
-                        .put("destinationLon", destination.longitude)
-                        .put("coordinates", coordinates)
-                    prefs.edit().putString(cacheKey, cache.toString()).apply()
-                    points to false
-                } finally { connection.disconnect() }
-            }.recoverCatching {
-                val offlineRoadRoute = OfflineRoadRouter.route(context, origin, destination)
-                if (offlineRoadRoute != null) return@recoverCatching offlineRoadRoute to true
-                val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("Offline road data download nahi hua"))
-                val oldOrigin = LatLng(cache.getDouble("originLat"), cache.getDouble("originLon"))
-                val oldDestination = LatLng(cache.getDouble("destinationLat"), cache.getDouble("destinationLon"))
-                val distance = FloatArray(1)
-                android.location.Location.distanceBetween(
-                    origin.latitude, origin.longitude, oldOrigin.latitude, oldOrigin.longitude, distance
-                )
-                require(distance[0] <= 150f) { "Saved route starts too far from current location" }
-                require(kotlin.math.abs(oldDestination.latitude - destination.latitude) < 0.00001 &&
-                    kotlin.math.abs(oldDestination.longitude - destination.longitude) < 0.00001) { "Saved route destination changed" }
-                val coords = cache.getJSONArray("coordinates")
-                val points = (0 until coords.length()).map { index ->
-                    val pair = coords.getJSONArray(index)
-                    LatLng(pair.getDouble(1), pair.getDouble(0))
+                    try {
+                        require(connection.responseCode in 200..299) {
+                            "Offline road data mein route nahi mila aur online routing bhi available nahi (HTTP ${connection.responseCode})"
+                        }
+                        val body = connection.inputStream.bufferedReader().use { it.readText() }
+                        val root = JSONObject(body)
+                        require(root.optString("code") == "Ok") {
+                            root.optString("message", "Online road route nahi mila")
+                        }
+                        val coordinates = root.getJSONArray("routes").getJSONObject(0)
+                            .getJSONObject("geometry").getJSONArray("coordinates")
+                        val points = (0 until coordinates.length()).map { index ->
+                            val pair = coordinates.getJSONArray(index)
+                            LatLng(pair.getDouble(1), pair.getDouble(0))
+                        }
+                        require(points.size >= 2) { "Router ne valid road route nahi diya" }
+                        points to false
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
-                points to true
             }
         }
         val routeData = routeResult.onFailure {
-            directionStatus = "Route nahi mil saka: internet check karein ya GPS dobara hasil karein."
+            directionStatus = "Direction fail: ${it.message ?: "Downloaded area mein road route nahi mila"}"
             onRouteStatus(directionStatus)
         }.getOrNull()
         if (routeData != null) {
