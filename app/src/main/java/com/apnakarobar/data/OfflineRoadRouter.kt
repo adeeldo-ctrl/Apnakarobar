@@ -96,13 +96,21 @@ object OfflineRoadRouter {
                 if (item.optString("type") != "way") continue
                 val refs = item.optJSONArray("nodes") ?: continue
                 val tags = item.optJSONObject("tags")
-                val oneway = tags?.optString("oneway") == "yes" || tags?.optString("junction") == "roundabout"
-                for (j in 0 until refs.length() - 1) {
-                    val from = nodes[refs.getLong(j)] ?: continue
-                    val to = nodes[refs.getLong(j + 1)] ?: continue
+                val onewayValue = tags?.optString("oneway") ?: "no"
+                val isRoundabout = tags?.optString("junction") == "roundabout"
+                val reverseOnly = onewayValue == "-1"
+                val oneWay = onewayValue == "yes" || onewayValue == "1" || isRoundabout || reverseOnly
+                val orderedRefs = if (reverseOnly) {
+                    (refs.length() - 1 downTo 0).map { refs.getLong(it) }
+                } else {
+                    (0 until refs.length()).map { refs.getLong(it) }
+                }
+                for (j in 0 until orderedRefs.size - 1) {
+                    val from = nodes[orderedRefs[j]] ?: continue
+                    val to = nodes[orderedRefs[j + 1]] ?: continue
                     val cost = distance(from, to)
                     adjacency.getOrPut(from.id) { mutableListOf() }.add(Edge(to.id, cost))
-                    if (!oneway) adjacency.getOrPut(to.id) { mutableListOf() }.add(Edge(from.id, cost))
+                    if (!oneWay) adjacency.getOrPut(to.id) { mutableListOf() }.add(Edge(from.id, cost))
                 }
             }
             val start = nearest(origin)
