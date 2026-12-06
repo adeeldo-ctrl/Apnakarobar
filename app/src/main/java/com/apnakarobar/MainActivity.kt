@@ -8,6 +8,8 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -47,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -276,10 +279,17 @@ private fun ApnaKarobarApp() {
     }
 
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Color(0xFF16784A),
+        primary = Color(0xFF176B4A),
         secondary = Color(0xFF3979A8),
-        background = Color(0xFFF5F7F5),
-        surface = Color.White
+        background = Color(0xFFF3F6F4),
+        surface = Color.White,
+        surfaceVariant = Color(0xFFE9F0EC)
+    ), shapes = Shapes(
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(20.dp),
+        extraLarge = RoundedCornerShape(24.dp)
     )) {
         Scaffold(
             topBar = {
@@ -425,7 +435,11 @@ private fun ApnaKarobarApp() {
                                 onBoundsChanged = { visibleMapBounds = it },
                                 onMapTap = {
                                     selectedPoint = it
-                                    locationMessage = "Selected: %.5f, %.5f — dukandar ki details add karein".format(it.latitude, it.longitude)
+                                    locationMessage = "Location selected. Naya dukandar add karne ke liye map ko 5 seconds hold karein."
+                                },
+                                onMapLongPress = {
+                                    selectedPoint = it
+                                    locationMessage = "Location selected — dukandar ki details add karein"
                                     showAddDialog = true
                                 },
                                 onShopTap = { shop ->
@@ -446,6 +460,14 @@ private fun ApnaKarobarApp() {
                                     .fillMaxWidth().padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Text(
+                                        "Naya dukandar add karne ke liye map par 5 seconds press-and-hold karein. Normal tap se form nahi khulega.",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 mapLoadMessage?.let { message ->
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         Text(message, modifier = Modifier.padding(10.dp),
@@ -968,6 +990,7 @@ private fun MapPanel(
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
+    onMapLongPress: (LatLng) -> Unit,
     onShopTap: (Shop) -> Unit,
     focusedShop: Shop?,
     modifier: Modifier = Modifier
@@ -1022,7 +1045,58 @@ private fun MapPanel(
                             onStyleLoaded()
                             onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
+                        var suppressClickUntil = 0L
+                        var holdStartX = 0f
+                        var holdStartY = 0f
+                        var holdTask: Runnable? = null
+                        val holdHandler = Handler(Looper.getMainLooper())
+                        this@apply.setOnTouchListener { _, event ->
+                            when (event.actionMasked) {
+                                MotionEvent.ACTION_DOWN -> {
+                                    holdStartX = event.x
+                                    holdStartY = event.y
+                                    holdTask?.let(holdHandler::removeCallbacks)
+                                    holdTask = Runnable {
+                                        val point = map.projection.fromScreenLocation(
+                                            android.graphics.Point(holdStartX.toInt(), holdStartY.toInt())
+                                        )
+                                        val existingShop = shops.firstOrNull { shop ->
+                                            val marker = map.projection.toScreenLocation(
+                                                LatLng(shop.latitude, shop.longitude)
+                                            )
+                                            kotlin.math.hypot(
+                                                (marker.x - holdStartX).toDouble(),
+                                                (marker.y - holdStartY).toDouble()
+                                            ) <= 48.0
+                                        }
+                                        suppressClickUntil = android.os.SystemClock.uptimeMillis() + 900L
+                                        if (existingShop != null) onShopTap(existingShop)
+                                        else onMapLongPress(point)
+                                    }.also { holdHandler.postDelayed(it, 5_000L) }
+                                }
+                                MotionEvent.ACTION_MOVE -> {
+                                    val slop = ViewConfiguration.get(context).scaledTouchSlop
+                                    if (kotlin.math.hypot(
+                                            (event.x - holdStartX).toDouble(),
+                                            (event.y - holdStartY).toDouble()
+                                        ) > slop.toDouble()
+                                    ) {
+                                        holdTask?.let(holdHandler::removeCallbacks)
+                                        holdTask = null
+                                    }
+                                }
+                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                    holdTask?.let(holdHandler::removeCallbacks)
+                                    holdTask = null
+                                }
+                            }
+                            false
+                        }
                         map.addOnMapClickListener { point ->
+                            if (android.os.SystemClock.uptimeMillis() < suppressClickUntil) {
+                                suppressClickUntil = 0L
+                                return@addOnMapClickListener true
+                            }
                             val tapped = shops.firstOrNull { shop ->
                                 val screen = map.projection.toScreenLocation(LatLng(shop.latitude, shop.longitude))
                                 val tap = map.projection.toScreenLocation(point)
@@ -1194,10 +1268,12 @@ private fun ShopRow(shop: Shop, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
