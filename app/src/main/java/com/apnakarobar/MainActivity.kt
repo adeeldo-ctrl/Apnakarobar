@@ -474,9 +474,9 @@ private fun ApnaKarobarApp() {
                                     selectedPoint = LatLng(shop.latitude, shop.longitude)
                                     selectedShop = shop
                                     searchQuery = ""
+                                    showShopDetails = false
                                     scope.launch {
                                         selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
-                                        showShopDetails = true
                                     }
                                 },
                                 focusedShop = focusedShop,
@@ -500,19 +500,20 @@ private fun ApnaKarobarApp() {
                                         ))
                                     }
                                 },
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)
+                                modifier = Modifier.align(Alignment.BottomEnd)
+                                    .padding(end = 10.dp, bottom = 220.dp).height(36.dp)
                             ) {
-                                Icon(Icons.Default.MyLocation, contentDescription = null)
-                                Text(" My location")
+                                Icon(Icons.Default.MyLocation, contentDescription = "My location")
+                                Text("Location", maxLines = 1, softWrap = false,
+                                    style = MaterialTheme.typography.labelSmall)
                             }
                             Column(
-                                modifier = Modifier.align(Alignment.TopCenter)
-                                    .fillMaxWidth().padding(10.dp),
+                                modifier = Modifier.align(Alignment.TopStart)
+                                    .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     OutlinedButton(
@@ -521,10 +522,14 @@ private fun ApnaKarobarApp() {
                                             searchQuery = ""
                                             if (shops.isEmpty()) scope.launch { refreshShops() }
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.height(36.dp),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)
                                     ) {
-                                        Icon(Icons.Default.Search, contentDescription = "Dukandar list")
-                                        Text(if (showMapShopList) " Hide list" else " Dukandar List")
+                                        Icon(Icons.Default.Search, contentDescription = "Dukandar list",
+                                            modifier = Modifier.height(16.dp))
+                                        Text(if (showMapShopList) "Hide list" else "Search shops",
+                                            maxLines = 1, softWrap = false,
+                                            style = MaterialTheme.typography.labelSmall)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -535,10 +540,14 @@ private fun ApnaKarobarApp() {
                                                 }
                                             }, 10_000)
                                             mapRefreshTrigger++
-                                        }
+                                        },
+                                        modifier = Modifier.height(36.dp),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp)
                                     ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = "Refresh map")
-                                        Text(" Refresh")
+                                        Icon(Icons.Default.Refresh, contentDescription = "Refresh map",
+                                            modifier = Modifier.height(16.dp))
+                                        Text("Refresh", maxLines = 1, softWrap = false,
+                                            style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 if (showMapShopList || searchQuery.isNotBlank()) {
@@ -554,11 +563,11 @@ private fun ApnaKarobarApp() {
                                                     focusedShop = shop
                                                     searchQuery = ""
                                                     showMapShopList = false
+                                                    showShopDetails = false
                                                     scope.launch {
                                                         selectedTransactions = withContext(Dispatchers.IO) {
                                                             database.getTransactions(shop.id)
                                                         }
-                                                        showShopDetails = true
                                                     }
                                                 })
                                             }
@@ -593,7 +602,7 @@ private fun ApnaKarobarApp() {
                                         }
                                     }
                                 }
-                            } else if (showShopDetails && selectedShop != null) {
+                            } else if (selectedShop != null && focusedShop?.id == selectedShop?.id) {
                                 val shop = selectedShop!!
                                 Card(
                                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -603,58 +612,66 @@ private fun ApnaKarobarApp() {
                                     colors = CardDefaults.cardColors(containerColor = Color.White)
                                 ) {
                                     Column(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(shop.displayName, style = MaterialTheme.typography.titleMedium,
+                                                Text(shop.displayName, style = MaterialTheme.typography.titleSmall,
                                                     maxLines = 1)
-                                                Text("Owner: ${shop.owner.ifBlank { "Not added" }}  •  ${shop.phone.ifBlank { "No phone" }}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1)
+                                                Text("Shop selected", style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            TextButton(onClick = { showShopDetails = false }) { Text("Close") }
+                                            TextButton(onClick = { focusedShop = null; selectedShop = null }) {
+                                                Text("Close", maxLines = 1, softWrap = false)
+                                            }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            SummaryValue("Total maal", shop.totalSales, Modifier.weight(1f))
-                                            SummaryValue("Payment", shop.totalPaid, Modifier.weight(1f))
-                                            SummaryValue("Baqaya", shop.balance, Modifier.weight(1f))
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            OutlinedButton(onClick = { showShopDetails = true },
+                                                modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Details", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
+                                            }
                                             OutlinedButton(onClick = {
-                                                showShopDetails = false
                                                 showEditShopDialog = true
-                                            }, modifier = Modifier.weight(1f)) {
-                                                Text("Edit", maxLines = 1, softWrap = false)
+                                            }, modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Edit", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
                                             }
                                             Button(onClick = {
                                                 transactionType = "SALE"
-                                                showShopDetails = false
                                                 showTransactionDialog = true
-                                            }, modifier = Modifier.weight(1f)) {
-                                                Text("Add sale", maxLines = 1, softWrap = false)
+                                            }, modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Sale", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
                                             }
                                             OutlinedButton(onClick = {
                                                 transactionType = "PAYMENT"
-                                                showShopDetails = false
                                                 showTransactionDialog = true
-                                            }, modifier = Modifier.weight(1f)) {
-                                                Text("Payment", maxLines = 1, softWrap = false)
+                                            }, modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Payment", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(onClick = {
                                                 val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving")
                                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                                                     .onFailure { locationMessage = "Direction app open nahi hui: ${it.message}" }
-                                            }, modifier = Modifier.weight(1f)) {
-                                                Text("Direction", maxLines = 1, softWrap = false)
+                                            }, modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Direction", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
                                             }
-                                            OutlinedButton(onClick = { deleteShopTarget = shop; showShopDetails = false },
-                                                modifier = Modifier.weight(1f)) {
-                                                Text("Delete shop", maxLines = 1, softWrap = false)
+                                            OutlinedButton(onClick = { deleteShopTarget = shop },
+                                                modifier = Modifier.weight(1f).height(34.dp),
+                                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                                Text("Delete", maxLines = 1, softWrap = false,
+                                                    style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
                                     }
@@ -780,7 +797,7 @@ private fun ApnaKarobarApp() {
         )
     }
 
-    if (showShopDetails && selectedShop != null && activeScreen != "map") {
+    if (showShopDetails && selectedShop != null) {
         ShopDetailDialog(
             shop = selectedShop!!,
             transactions = selectedTransactions,
@@ -1494,9 +1511,9 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
         style.addLayer(
             CircleLayer(layerId, sourceId).withProperties(
                 circleColor("#E53935"),
-                circleRadius(9f),
+                circleRadius(5.5f),
                 circleStrokeColor("#FFFFFF"),
-                circleStrokeWidth(2.5f)
+                circleStrokeWidth(1.5f)
             )
         )
     }
