@@ -1256,14 +1256,19 @@ private fun MapPanel(
 
     LaunchedEffect(shops, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
-        val features = shops.map {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
-                addStringProperty("name", it.displayName)
-                addStringProperty("iconImage", "shop_icon_${ShopCategories.find(it.categoryKey).key}")
+        ShopCategories.all.forEach { category ->
+            val features = shops.filter {
+                ShopCategories.find(it.categoryKey).key == category.key &&
+                    it.latitude.isFinite() && it.longitude.isFinite() &&
+                    it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+            }.map { shop ->
+                Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                    addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+                }
             }
+            (style.getSource("shops-source-${category.key}") as? GeoJsonSource)
+                ?.setGeoJson(FeatureCollection.fromFeatures(features))
         }
-        (style.getSource("shops-source") as? GeoJsonSource)
-            ?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     LaunchedEffect(pendingPoint, loadedStyle) {
@@ -1431,41 +1436,40 @@ private fun createShopMarkerBitmap(symbol: String): Bitmap {
 }
 
 private fun installShopLayers(style: Style, shops: List<Shop>) {
+    // One source and one symbol layer per category avoids relying on dynamic
+    // icon-image expressions, which can silently leave markers invisible on
+    // some Android MapLibre renderer versions.
     ShopCategories.all.forEach { category ->
+        val sourceId = "shops-source-${category.key}"
+        val layerId = "shops-layer-${category.key}"
         style.addImage("shop_icon_${category.key}", createShopMarkerBitmap(category.icon))
-    }
-    val features = shops.map {
-        Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
-            addStringProperty("name", it.displayName.ifBlank { "Dukandar" })
-            addStringProperty("categoryKey", ShopCategories.find(it.categoryKey).key)
-            addStringProperty("iconImage", "shop_icon_${ShopCategories.find(it.categoryKey).key}")
+        val features = shops.filter {
+            ShopCategories.find(it.categoryKey).key == category.key &&
+                it.latitude.isFinite() && it.longitude.isFinite() &&
+                it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+        }.map { shop ->
+            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+            }
         }
+        style.addSource(GeoJsonSource(sourceId, FeatureCollection.fromFeatures(features)))
+        style.addLayer(
+            SymbolLayer(layerId, sourceId).withProperties(
+                iconImage("shop_icon_${category.key}"),
+                iconSize(0.9f),
+                iconAllowOverlap(true),
+                iconIgnorePlacement(true),
+                textField(Expression.get("name")),
+                textSize(13f),
+                textColor("#18352A"),
+                textHaloColor("#FFFFFF"),
+                textHaloWidth(2f),
+                textAllowOverlap(true),
+                textIgnorePlacement(true),
+                textOffset(arrayOf(0f, 1.4f))
+            )
+        )
     }
-    style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
-    style.addLayer(
-        CircleLayer("shops-points", "shops-source").withProperties(
-            circleColor("#16784A"),
-            circleRadius(7f),
-            circleStrokeColor("#FFFFFF"),
-            circleStrokeWidth(2f)
-        )
-    )
-    style.addLayer(
-        SymbolLayer("shops-labels", "shops-source").withProperties(
-            iconImage(Expression.get("iconImage")),
-            iconSize(0.9f),
-            iconAllowOverlap(true),
-            iconIgnorePlacement(true),
-            textField(Expression.get("name")),
-            textSize(13f),
-            textColor("#18352A"),
-            textHaloColor("#FFFFFF"),
-            textHaloWidth(2f),
-            textAllowOverlap(true),
-            textIgnorePlacement(true),
-            textOffset(arrayOf(0f, 1.4f))
-        )
-    )
 }
 
 @Composable
