@@ -176,6 +176,7 @@ private fun ApnaKarobarApp() {
     var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
     var showMapShopList by remember { mutableStateOf(false) }
+    var gpsRecenterTrigger by remember { mutableStateOf(0) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -450,6 +451,7 @@ private fun ApnaKarobarApp() {
                                 onStyleLoaded = { mapLoadMessage = "Map style load ho gaya; tiles render hone ka intezar..." },
                                 onMapRendered = { mapLoadMessage = "Map tiles render ho gaye" },
                                 refreshTrigger = mapRefreshTrigger,
+                                gpsRecenterTrigger = gpsRecenterTrigger,
                                 currentLocation = currentLocation,
                                 onBoundsChanged = { visibleMapBounds = it },
                                 onMapTap = {
@@ -484,6 +486,7 @@ private fun ApnaKarobarApp() {
                                         getLastKnownLocation(context)?.let { location ->
                                             focusedShop = null
                                             currentLocation = LatLng(location.latitude, location.longitude)
+                                            gpsRecenterTrigger++
                                             locationMessage = "Current location map par show ho rahi hai"
                                         } ?: run { locationMessage = "GPS location abhi available nahi" }
                                     } else {
@@ -1097,6 +1100,7 @@ private fun MapPanel(
     onStyleLoaded: () -> Unit,
     onMapRendered: () -> Unit,
     refreshTrigger: Int,
+    gpsRecenterTrigger: Int,
     currentLocation: LatLng?,
     pendingPoint: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
@@ -1296,7 +1300,7 @@ private fun MapPanel(
         }
     }
 
-    LaunchedEffect(currentLocation, loadedStyle, focusedShop) {
+    LaunchedEffect(currentLocation, loadedStyle, focusedShop, gpsRecenterTrigger) {
         val user = currentLocation ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         (style.getSource("user-location-source") as? GeoJsonSource)?.setGeoJson(
