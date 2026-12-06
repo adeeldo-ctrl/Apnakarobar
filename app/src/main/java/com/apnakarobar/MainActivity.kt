@@ -126,6 +126,8 @@ private fun ApnaKarobarApp() {
     val scope = rememberCoroutineScope()
     var shops by remember { mutableStateOf(emptyList<Shop>()) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showAddShopPrompt by remember { mutableStateOf(false) }
+    var pendingShopPoint by remember { mutableStateOf<LatLng?>(null) }
     var selectedPoint by remember { mutableStateOf(LatLng(24.8607, 67.0011)) }
     var locationMessage by remember { mutableStateOf("Map par tap karke shop ki location select karein") }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -439,9 +441,11 @@ private fun ApnaKarobarApp() {
                                 },
                                 onMapLongPress = {
                                     selectedPoint = it
-                                    locationMessage = "Location selected — dukandar ki details add karein"
-                                    showAddDialog = true
+                                    pendingShopPoint = it
+                                    showAddShopPrompt = true
+                                    locationMessage = "Location pin select ho gayi. Add Dukandar dabayein."
                                 },
+                                pendingPoint = pendingShopPoint,
                                 onShopTap = { shop ->
                                     focusedShop = shop
                                     selectedPoint = LatLng(shop.latitude, shop.longitude)
@@ -526,7 +530,34 @@ private fun ApnaKarobarApp() {
                                     }
                                 }
                             }
-                            Card(
+                            if (showAddShopPrompt && pendingShopPoint != null) {
+                                Card(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth().padding(10.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("Location selected", style = MaterialTheme.typography.titleSmall)
+                                        Text("%.5f, %.5f".format(pendingShopPoint!!.latitude, pendingShopPoint!!.longitude),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = { pendingShopPoint = null; showAddShopPrompt = false },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Cancel") }
+                                            Button(
+                                                onClick = { selectedPoint = pendingShopPoint!!; showAddShopPrompt = false; showAddDialog = true },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Add Dukandar") }
+                                        }
+                                    }
+                                }
+                            } else Card(
                                 modifier = Modifier.align(Alignment.BottomCenter)
                                     .fillMaxWidth().padding(10.dp)
                             ) {
@@ -803,7 +834,7 @@ private fun ApnaKarobarApp() {
     if (showAddDialog) {
         AddShopDialog(
             point = selectedPoint,
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showAddDialog = false; pendingShopPoint = null },
             onSave = { name, owner, phone, notes, point ->
                 scope.launch {
                     withContext(Dispatchers.IO) {
@@ -822,6 +853,8 @@ private fun ApnaKarobarApp() {
                     selectedPoint = point
                     locationMessage = "Shop location phone mein save ho gayi"
                     showAddDialog = false
+                    pendingShopPoint = null
+                    showAddShopPrompt = false
                 }
             }
         )
@@ -988,6 +1021,7 @@ private fun MapPanel(
     onMapRendered: () -> Unit,
     refreshTrigger: Int,
     currentLocation: LatLng?,
+    pendingPoint: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
     onMapLongPress: (LatLng) -> Unit,
@@ -1038,6 +1072,17 @@ private fun MapPanel(
                                 CircleLayer("user-location-point", "user-location-source").withProperties(
                                     circleColor("#2563EB"),
                                     circleRadius(9f),
+                                    circleStrokeColor("#FFFFFF"),
+                                    circleStrokeWidth(3f)
+                                )
+                            )
+                            style.addSource(
+                                GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>()))
+                            )
+                            style.addLayer(
+                                CircleLayer("pending-location-point", "pending-source").withProperties(
+                                    circleColor("#E53935"),
+                                    circleRadius(12f),
                                     circleStrokeColor("#FFFFFF"),
                                     circleStrokeWidth(3f)
                                 )
@@ -1112,6 +1157,17 @@ private fun MapPanel(
                         circleStrokeWidth(3f)
                     )
                 )
+                style.addSource(
+                    GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>()))
+                )
+                style.addLayer(
+                    CircleLayer("pending-location-point", "pending-source").withProperties(
+                        circleColor("#E53935"),
+                        circleRadius(12f),
+                        circleStrokeColor("#FFFFFF"),
+                        circleStrokeWidth(3f)
+                    )
+                )
                 onStyleLoaded()
                 onBoundsChanged(map.projection.visibleRegion.latLngBounds)
             }
@@ -1127,6 +1183,14 @@ private fun MapPanel(
         }
         (style.getSource("shops-source") as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    LaunchedEffect(pendingPoint, loadedStyle) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        val feature = pendingPoint?.let {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
+        } ?: FeatureCollection.fromFeatures(emptyList<Feature>())
+        (style.getSource("pending-source") as? GeoJsonSource)?.setGeoJson(feature)
     }
 
     LaunchedEffect(focusedShop, loadedStyle) {
