@@ -1390,7 +1390,7 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     val features = shops.map {
         Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
             addStringProperty("name", it.displayName)
-            addStringProperty("icon", ShopCategories.find(it.categoryKey).icon)
+            addStringProperty("iconImage", "shop_icon_${ShopCategories.find(it.categoryKey).key}")
         }
     }
     style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
