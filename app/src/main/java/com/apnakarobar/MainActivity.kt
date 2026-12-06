@@ -9,6 +9,8 @@ import android.location.LocationListener
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
@@ -77,6 +79,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +102,8 @@ import com.apnakarobar.data.ShopTransaction
 import com.apnakarobar.data.Product
 import com.apnakarobar.data.OfflineMapDownloader
 import com.apnakarobar.data.OfflineRoadRouter
+import com.apnakarobar.data.NavigationEngine
+import com.apnakarobar.data.NavigationLocationTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,6 +143,7 @@ import org.maplibre.geojson.LineString
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -191,6 +197,76 @@ private fun ApnaKarobarApp() {
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
     var mapRouteRequest by remember { mutableStateOf<Pair<Shop, Int>?>(null) }
     var mapRouteRequestId by remember { mutableStateOf(0) }
+    var navigationRoutePoints by remember { mutableStateOf<List<LatLng>>(emptyList()) }
+    var navigationDestination by remember { mutableStateOf<Shop?>(null) }
+    var navigationActive by remember { mutableStateOf(false) }
+    var navigationCompleted by remember { mutableStateOf(false) }
+    var navigationInstruction by remember { mutableStateOf("Route tayyar hai") }
+    var navigationRemainingMeters by remember { mutableStateOf(0.0) }
+    var navigationRouteIndex by remember { mutableStateOf(0) }
+    var navigationBearing by remember { mutableStateOf(0.0) }
+    var navigationRouteOffline by remember { mutableStateOf(false) }
+    var lastNavigationRerouteAt by remember { mutableStateOf(0L) }
+    val latestNavigationPoints by rememberUpdatedState(navigationRoutePoints)
+    val latestNavigationDestination by rememberUpdatedState(navigationDestination)
+    val latestNavigationRouteIndex by rememberUpdatedState(navigationRouteIndex)
+    val navigationTts = remember(context) { TextToSpeech(context) { } }
+    DisposableEffect(navigationTts) {
+        onDispose {
+            runCatching { navigationTts.stop() }
+            navigationTts.shutdown()
+        }
+    }
+    LaunchedEffect(navigationActive, navigationInstruction, navigationCompleted) {
+        val message = when {
+            navigationCompleted -> "You have arrived at your destination"
+            navigationActive -> navigationInstruction
+            else -> null
+        }
+        if (message != null) runCatching {
+            navigationTts.language = Locale("en", "PK")
+            navigationTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "apna-navigation")
+        }
+    }
+    DisposableEffect(navigationActive) {
+        if (!navigationActive) return@DisposableEffect onDispose { }
+        val tracker = NavigationLocationTracker(
+            context = context,
+            onLocation = { location ->
+                val point = LatLng(location.latitude, location.longitude)
+                currentLocation = point
+                if (location.hasBearing() && location.speed > 1.0f) {
+                    navigationBearing = location.bearing.toDouble()
+                }
+                val progress = NavigationEngine.progress(latestNavigationPoints, point, latestNavigationRouteIndex)
+                if (progress != null) {
+                    navigationRouteIndex = progress.routeIndex
+                    navigationRemainingMeters = progress.remainingMeters
+                    navigationInstruction = progress.instruction
+                    if (progress.arrived) {
+                        navigationActive = false
+                        navigationCompleted = true
+                    } else if (progress.offRouteMeters > 65.0 &&
+                        SystemClock.elapsedRealtime() - lastNavigationRerouteAt > 15000L
+                    ) {
+                        val destination = latestNavigationDestination
+                        if (destination != null) {
+                            lastNavigationRerouteAt = SystemClock.elapsedRealtime()
+                            navigationInstruction = "Route se hat gaye hain, naya route ban raha hai"
+                            mapRouteRequestId++
+                            mapRouteRequest = destination to mapRouteRequestId
+                        }
+                    }
+                }
+            },
+            onError = { message ->
+                locationMessage = message
+                navigationActive = false
+            }
+        )
+        tracker.start()
+        onDispose { tracker.stop() }
+    }
     var showMapShopList by remember { mutableStateOf(false) }
     var showSavedShopDialog by remember { mutableStateOf(false) }
     var gpsRecenterTrigger by remember { mutableStateOf(0) }
@@ -515,6 +591,17 @@ private fun ApnaKarobarApp() {
                                 focusedShop = focusedShop,
                                 routeRequest = mapRouteRequest,
                                 onRouteStatus = { locationMessage = it },
+                                onRouteReady = { points, isOffline ->
+                                    navigationRoutePoints = points
+                                    navigationRouteOffline = isOffline
+                                    navigationDestination = mapRouteRequest?.first ?: navigationDestination
+                                    navigationRouteIndex = 0
+                                    navigationCompleted = false
+                                    navigationInstruction = "Route tayyar hai"
+                                    mapRouteRequest = null
+                                },
+                                navigationActive = navigationActive,
+                                navigationBearing = navigationBearing,
                                 darkMode = darkTheme,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -616,7 +703,77 @@ private fun ApnaKarobarApp() {
                                     }
                                 }
                             }
-                            if (showAddShopPrompt && pendingShopPoint != null) {
+                            if (navigationRoutePoints.isNotEmpty()) {
+                                Card(
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                        .fillMaxWidth().padding(10.dp).animateContentSize(),
+                                    shape = RoundedCornerShape(22.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    if (navigationCompleted) "Manzil par pohanch gaye"
+                                                    else if (navigationActive) "Navigation chal rahi hai"
+                                                    else "Route ready",
+                                                    style = MaterialTheme.typography.titleMedium
+                                                )
+                                                Text(
+                                                    if (navigationRouteOffline) "Offline route • downloaded road data"
+                                                    else "Online route • GPS live tracking",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            TextButton(onClick = {
+                                                navigationActive = false
+                                                navigationCompleted = false
+                                                navigationRoutePoints = emptyList()
+                                                navigationDestination = null
+                                                navigationRouteIndex = 0
+                                            }) { Text("Close") }
+                                        }
+                                        if (navigationActive) {
+                                            Text(navigationInstruction, style = MaterialTheme.typography.titleLarge)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(NavigationEngine.formatDistance(navigationRemainingMeters),
+                                                        style = MaterialTheme.typography.titleMedium)
+                                                    Text("Remaining", style = MaterialTheme.typography.labelSmall)
+                                                }
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("${NavigationEngine.etaMinutes(navigationRemainingMeters)} min",
+                                                        style = MaterialTheme.typography.titleMedium)
+                                                    Text("Estimated time", style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                            OutlinedButton(
+                                                onClick = { navigationActive = false; navigationCompleted = false },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Stop navigation") }
+                                        } else if (navigationCompleted) {
+                                            Text("Aap apni manzil par pohanch chuke hain.")
+                                        } else {
+                                            Text("Road route map par ready hai. Start dabayein.",
+                                                style = MaterialTheme.typography.bodySmall)
+                                            Button(
+                                                onClick = {
+                                                    navigationCompleted = false
+                                                    navigationActive = true
+                                                    navigationInstruction = "Navigation shuru ho gayi. GPS signal ka intezar karein."
+                                                    navigationRouteIndex = 0
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) { Text("Start Navigation") }
+                                        }
+                                    }
+                                }
+                            } else if (showAddShopPrompt && pendingShopPoint != null) {
                                 Card(
                                     modifier = Modifier.align(Alignment.BottomCenter)
                                         .fillMaxWidth().padding(10.dp),
@@ -1302,6 +1459,9 @@ private fun MapPanel(
     focusedShop: Shop?,
     routeRequest: Pair<Shop, Int>?,
     onRouteStatus: (String) -> Unit,
+    onRouteReady: (List<LatLng>, Boolean) -> Unit,
+    navigationActive: Boolean,
+    navigationBearing: Double,
     darkMode: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -1539,6 +1699,7 @@ private fun MapPanel(
             else
                 "Road direction map par show ho rahi hai."
             onRouteStatus(directionStatus)
+            onRouteReady(routePoints, routeData.second)
         }
         routeLoading = false
     }
@@ -1571,9 +1732,15 @@ private fun MapPanel(
         (style.getSource("user-location-source") as? GeoJsonSource)?.setGeoJson(
             Feature.fromGeometry(Point.fromLngLat(user.longitude, user.latitude))
         )
-        if (focusedShop == null) {
+        if (focusedShop == null || navigationActive) {
             mapView.getMapAsync { map ->
-                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(user, 15.0))
+                val camera = if (navigationActive) {
+                    CameraPosition.Builder().target(user).zoom(17.0)
+                        .bearing(navigationBearing).tilt(45.0).build()
+                } else {
+                    CameraPosition.Builder().target(user).zoom(15.0).build()
+                }
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newCameraPosition(camera))
             }
         }
     }
