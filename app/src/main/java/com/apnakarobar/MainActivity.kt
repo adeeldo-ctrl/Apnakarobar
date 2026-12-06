@@ -558,12 +558,6 @@ private fun ApnaKarobarApp() {
                                                     focusedShop = shop
                                                     searchQuery = ""
                                                     showMapShopList = false
-                                                    scope.launch {
-                                                        selectedTransactions = withContext(Dispatchers.IO) {
-                                                            database.getTransactions(shop.id)
-                                                        }
-                                                        showShopDetails = true
-                                                    }
                                                 })
                                             }
                                         }
@@ -611,10 +605,17 @@ private fun ApnaKarobarApp() {
                                         Text("${ShopCategories.find(focusedShop!!.categoryKey).icon}  ${focusedShop!!.displayName}",
                                             style = MaterialTheme.typography.titleSmall)
                                         OutlinedButton(
-                                            onClick = { /* route is requested by MapPanel */ },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            enabled = false
-                                        ) { Text("Direction map par select karein") }
+                                            onClick = {
+                                                val shop = focusedShop!!
+                                                val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving")
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                                }.onFailure {
+                                                    locationMessage = "Direction app open nahi hui: ${it.message}"
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Direction") }
                                     }
                                     OutlinedButton(
                                         onClick = {
