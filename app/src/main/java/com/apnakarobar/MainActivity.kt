@@ -207,6 +207,8 @@ private fun ApnaKarobarApp() {
     var navigationBearing by remember { mutableStateOf(0.0) }
     var navigationRouteOffline by remember { mutableStateOf(false) }
     var lastNavigationRerouteAt by remember { mutableStateOf(0L) }
+    var lastNavigationVoiceCue by remember { mutableStateOf("") }
+    var pendingNavigationStart by remember { mutableStateOf(false) }
     val latestNavigationPoints by rememberUpdatedState(navigationRoutePoints)
     val latestNavigationDestination by rememberUpdatedState(navigationDestination)
     val latestNavigationRouteIndex by rememberUpdatedState(navigationRouteIndex)
@@ -220,11 +222,16 @@ private fun ApnaKarobarApp() {
     LaunchedEffect(navigationActive, navigationInstruction, navigationCompleted) {
         val message = when {
             navigationCompleted -> "You have arrived at your destination"
-            navigationActive -> navigationInstruction
+            navigationInstruction.contains("left turn", ignoreCase = true) -> "Turn left ahead"
+            navigationInstruction.contains("right turn", ignoreCase = true) -> "Turn right ahead"
+            navigationInstruction.contains("U-turn", ignoreCase = true) -> "Make a U turn"
+            navigationInstruction.contains("Route se hat", ignoreCase = true) -> "Rerouting"
+            navigationActive -> "Continue straight"
             else -> null
         }
-        if (message != null) runCatching {
-            navigationTts.language = Locale("en", "PK")
+        if (message != null && message != lastNavigationVoiceCue) runCatching {
+            lastNavigationVoiceCue = message
+            navigationTts.language = Locale.US
             navigationTts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "apna-navigation")
         }
     }
@@ -379,16 +386,30 @@ private fun ApnaKarobarApp() {
     val locationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
+        val hasFine = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasAny = hasFine || permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (pendingNavigationStart && !hasFine) {
+            pendingNavigationStart = false
+            locationMessage = "Navigation ke liye Precise location allow karna zaroori hai."
+        } else if (hasAny) {
             locationMessage = "GPS satellite se current location mil rahi hai..."
             requestCurrentLocation(context, onLocation = { location ->
                 selectedPoint = LatLng(location.latitude, location.longitude)
                 currentLocation = LatLng(location.latitude, location.longitude)
                 locationMessage = "Current GPS location mil gayi"
-            }, onError = { message -> locationMessage = message })
+                if (pendingNavigationStart) {
+                    pendingNavigationStart = false
+                    navigationActive = true
+                    navigationInstruction = "Navigation shuru ho gayi. GPS signal ka intezar karein."
+                }
+            }, onError = { message ->
+                pendingNavigationStart = false
+                locationMessage = message
+            })
         } else {
+            pendingNavigationStart = false
             locationMessage = "Location permission nahi di gayi. App settings mein Location allow karein."
         }
     }
@@ -764,9 +785,20 @@ private fun ApnaKarobarApp() {
                                             Button(
                                                 onClick = {
                                                     navigationCompleted = false
-                                                    navigationActive = true
-                                                    navigationInstruction = "Navigation shuru ho gayi. GPS signal ka intezar karein."
                                                     navigationRouteIndex = 0
+                                                    val hasFine = ContextCompat.checkSelfPermission(
+                                                        context, Manifest.permission.ACCESS_FINE_LOCATION
+                                                    ) == PackageManager.PERMISSION_GRANTED
+                                                    if (hasFine) {
+                                                        navigationActive = true
+                                                        navigationInstruction = "Navigation shuru ho gayi. GPS signal ka intezar karein."
+                                                    } else {
+                                                        pendingNavigationStart = true
+                                                        locationPermission.launch(arrayOf(
+                                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                                        ))
+                                                    }
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) { Text("Start Navigation") }
@@ -1726,7 +1758,7 @@ private fun MapPanel(
         }
     }
 
-    LaunchedEffect(currentLocation, loadedStyle, focusedShop, gpsRecenterTrigger) {
+    LaunchedEffect(currentLocation, loadedStyle, focusedShop, gpsRecenterTrigger, navigationActive, navigationBearing) {
         val user = currentLocation ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         (style.getSource("user-location-source") as? GeoJsonSource)?.setGeoJson(
