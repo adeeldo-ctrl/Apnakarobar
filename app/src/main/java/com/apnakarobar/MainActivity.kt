@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -145,6 +146,7 @@ private fun ApnaKarobarApp() {
     var currentLocation by remember { mutableStateOf<LatLng?>(null) }
     var mapInitializationError by remember { mutableStateOf<String?>(null) }
     var mapLoadMessage by remember { mutableStateOf<String?>(null) }
+    var mapRefreshTrigger by remember { mutableStateOf(0) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -414,6 +416,7 @@ private fun ApnaKarobarApp() {
                                 onMapRequestStarted = { mapLoadMessage = "Map server se data request shuru ho gayi hai..." },
                                 onStyleLoaded = { mapLoadMessage = "Map style load ho gaya; tiles render hone ka intezar..." },
                                 onMapRendered = { mapLoadMessage = "Map tiles render ho gaye" },
+                                refreshTrigger = mapRefreshTrigger,
                                 currentLocation = currentLocation,
                                 onBoundsChanged = { visibleMapBounds = it },
                                 onMapTap = {
@@ -434,13 +437,33 @@ private fun ApnaKarobarApp() {
                                             style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("Map par dukandar search karein") },
-                                    singleLine = true
-                                )
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        modifier = Modifier.weight(1f),
+                                        label = { Text("Map par dukandar search karein") },
+                                        singleLine = true
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            mapLoadMessage = "Map dobara load karne ki request bheji ja rahi hai..."
+                                            Handler(Looper.getMainLooper()).postDelayed({
+                                                if (mapLoadMessage == "Map dobara load karne ki request bheji ja rahi hai...") {
+                                                    mapLoadMessage = "Refresh request ke 10 seconds baad bhi map server ka response nahi mila."
+                                                }
+                                            }, 10_000)
+                                            mapRefreshTrigger++
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Refresh map")
+                                        Text(" Refresh")
+                                    }
+                                }
                                 if (searchQuery.isNotBlank()) {
                                     Card(modifier = Modifier.fillMaxWidth()) {
                                         LazyColumn(
@@ -880,6 +903,7 @@ private fun MapPanel(
     onMapRequestStarted: () -> Unit,
     onStyleLoaded: () -> Unit,
     onMapRendered: () -> Unit,
+    refreshTrigger: Int,
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
@@ -953,6 +977,33 @@ private fun MapPanel(
         },
         update = { }
     )
+
+    LaunchedEffect(refreshTrigger) {
+        if (refreshTrigger == 0) return@LaunchedEffect
+        loadedStyle = null
+        mapView.getMapAsync { map ->
+            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                loadedStyle = style
+                installShopLayers(style, shops)
+                style.addSource(
+                    GeoJsonSource(
+                        "user-location-source",
+                        FeatureCollection.fromFeatures(emptyList<Feature>())
+                    )
+                )
+                style.addLayer(
+                    CircleLayer("user-location-point", "user-location-source").withProperties(
+                        circleColor("#2563EB"),
+                        circleRadius(9f),
+                        circleStrokeColor("#FFFFFF"),
+                        circleStrokeWidth(3f)
+                    )
+                )
+                onStyleLoaded()
+                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+            }
+        }
+    }
 
     LaunchedEffect(shops, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
