@@ -1001,7 +1001,7 @@ private fun MapPanel(
     // Creating it in AndroidView.factory and then changing Compose state from
     // that factory caused the lifecycle effect to dispose/recreate around the
     // same native view, leaving its renderer without a stable lifecycle.
-    val mapView = remember(context) { MapView(context) }
+    val mapView = remember(context) { FiveSecondHoldMapView(context) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
 
     AndroidView(
@@ -1046,51 +1046,22 @@ private fun MapPanel(
                             onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
                         var suppressClickUntil = 0L
-                        var holdStartX = 0f
-                        var holdStartY = 0f
-                        var holdTask: Runnable? = null
-                        val holdHandler = Handler(Looper.getMainLooper())
-                        this@apply.setOnTouchListener { _, event ->
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN -> {
-                                    holdStartX = event.x
-                                    holdStartY = event.y
-                                    holdTask?.let(holdHandler::removeCallbacks)
-                                    holdTask = Runnable {
-                                        val point = map.projection.fromScreenLocation(
-                                            android.graphics.Point(holdStartX.toInt(), holdStartY.toInt())
-                                        )
-                                        val existingShop = shops.firstOrNull { shop ->
-                                            val marker = map.projection.toScreenLocation(
-                                                LatLng(shop.latitude, shop.longitude)
-                                            )
-                                            kotlin.math.hypot(
-                                                (marker.x - holdStartX).toDouble(),
-                                                (marker.y - holdStartY).toDouble()
-                                            ) <= 48.0
-                                        }
-                                        suppressClickUntil = android.os.SystemClock.uptimeMillis() + 900L
-                                        if (existingShop != null) onShopTap(existingShop)
-                                        else onMapLongPress(point)
-                                    }.also { holdHandler.postDelayed(it, 5_000L) }
-                                }
-                                MotionEvent.ACTION_MOVE -> {
-                                    val slop = ViewConfiguration.get(context).scaledTouchSlop
-                                    if (kotlin.math.hypot(
-                                            (event.x - holdStartX).toDouble(),
-                                            (event.y - holdStartY).toDouble()
-                                        ) > slop.toDouble()
-                                    ) {
-                                        holdTask?.let(holdHandler::removeCallbacks)
-                                        holdTask = null
-                                    }
-                                }
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                    holdTask?.let(holdHandler::removeCallbacks)
-                                    holdTask = null
-                                }
+                        mapView.onFiveSecondHold = { x, y ->
+                            val point = map.projection.fromScreenLocation(
+                                android.graphics.Point(x.toInt(), y.toInt())
+                            )
+                            val existingShop = shops.firstOrNull { shop ->
+                                val marker = map.projection.toScreenLocation(
+                                    LatLng(shop.latitude, shop.longitude)
+                                )
+                                kotlin.math.hypot(
+                                    (marker.x - x).toDouble(),
+                                    (marker.y - y).toDouble()
+                                ) <= 48.0
                             }
-                            false
+                            suppressClickUntil = android.os.SystemClock.uptimeMillis() + 900L
+                            if (existingShop != null) onShopTap(existingShop)
+                            else onMapLongPress(point)
                         }
                         map.addOnMapClickListener { point ->
                             if (android.os.SystemClock.uptimeMillis() < suppressClickUntil) {
@@ -1235,6 +1206,50 @@ private fun MapPanel(
             destroyView()
             loadedStyle = null
         }
+    }
+}
+
+private class FiveSecondHoldMapView(context: android.content.Context) : MapView(context) {
+    var onFiveSecondHold: ((Float, Float) -> Unit)? = null
+    private val holdHandler = Handler(Looper.getMainLooper())
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var holdTask: Runnable? = null
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                holdTask?.let(holdHandler::removeCallbacks)
+                holdTask = Runnable { onFiveSecondHold?.invoke(downX, downY) }
+                    .also { holdHandler.postDelayed(it, 5_000L) }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (kotlin.math.hypot(
+                        (event.x - downX).toDouble(),
+                        (event.y - downY).toDouble()
+                    ) > touchSlop.toDouble()
+                ) {
+                    holdTask?.let(holdHandler::removeCallbacks)
+                    holdTask = null
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                holdTask?.let(holdHandler::removeCallbacks)
+                holdTask = null
+            }
+        }
+        // Let MapLibre receive the original touch stream so panning and zooming
+        // continue to work while the hold timer observes it.
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onDetachedFromWindow() {
+        holdTask?.let(holdHandler::removeCallbacks)
+        holdTask = null
+        super.onDetachedFromWindow()
     }
 }
 
