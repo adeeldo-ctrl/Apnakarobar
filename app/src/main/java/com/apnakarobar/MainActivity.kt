@@ -501,7 +501,7 @@ private fun ApnaKarobarApp() {
                                     }
                                 },
                                 modifier = Modifier.align(Alignment.BottomEnd)
-                                    .padding(end = 10.dp, bottom = 220.dp).height(36.dp)
+                                    .padding(end = 10.dp, bottom = 135.dp).height(36.dp)
                             ) {
                                 Icon(Icons.Default.MyLocation, contentDescription = "My location")
                                 Text("Location", maxLines = 1, softWrap = false,
@@ -1088,10 +1088,24 @@ private fun ShopDetailDialog(
                     color = if (shop.balance > 0) Color(0xFFB45309) else Color(0xFF16784A)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onDirections, modifier = Modifier.weight(1f)) { Text("Directions") }
-                    OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit details") }
-                    Button(onClick = onAddSale, modifier = Modifier.weight(1f)) { Text("Add sale") }
-                    OutlinedButton(onClick = onAddPayment, modifier = Modifier.weight(1f)) { Text("Payment") }
+                    OutlinedButton(onClick = onDirections, modifier = Modifier.weight(1f).height(38.dp)) {
+                        Text("Directions", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f).height(38.dp)) {
+                        Text("Edit details", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onAddSale, modifier = Modifier.weight(1f).height(38.dp)) {
+                        Text("Add sale", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(onClick = onAddPayment, modifier = Modifier.weight(1f).height(38.dp)) {
+                        Text("Payment", maxLines = 1, softWrap = false,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Delete shop") }
                 Text("Transaction history", style = MaterialTheme.typography.titleSmall)
