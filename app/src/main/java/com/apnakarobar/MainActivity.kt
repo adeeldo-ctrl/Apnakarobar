@@ -490,6 +490,7 @@ private fun ApnaKarobarApp() {
                                                 ShopRow(shop = shop, onClick = {
                                                     selectedPoint = LatLng(shop.latitude, shop.longitude)
                                                     selectedShop = shop
+                                                    focusedShop = shop
                                                     searchQuery = ""
                                                     scope.launch {
                                                         selectedTransactions = withContext(Dispatchers.IO) {
