@@ -1409,75 +1409,30 @@ private class FiveSecondHoldMapView(context: android.content.Context) : MapView(
     }
 }
 
-private fun createShopMarkerBitmap(symbol: String): Bitmap {
-    // Draw the shop pictogram with Canvas rather than emoji glyphs. This keeps
-    // the saved marker visible on older Android fonts/renderers as well.
-    val bitmap = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.rgb(22, 120, 74)
-        style = Paint.Style.FILL
-    }
-    val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 6f
-        strokeJoin = Paint.Join.ROUND
-        strokeCap = Paint.Cap.ROUND
-    }
-    val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = Paint.Style.FILL
-    }
-    // Map pin body and white storefront pictogram.
-    canvas.drawCircle(56f, 49f, 43f, fill)
-    canvas.drawCircle(56f, 49f, 43f, outline)
-    val roof = android.graphics.Path().apply {
-        moveTo(31f, 48f); lineTo(38f, 34f); lineTo(74f, 34f); lineTo(81f, 48f)
-    }
-    canvas.drawPath(roof, outline)
-    canvas.drawRect(36f, 49f, 76f, 76f, outline)
-    canvas.drawRect(49f, 59f, 62f, 76f, detail)
-    canvas.drawLine(36f, 57f, 76f, 57f, outline)
-    return bitmap
-}
-
 private fun installShopLayers(style: Style, shops: List<Shop>) {
+    // Every saved shop gets its own persistent red map dot at its stored GPS point.
+    // The map click handler resolves the tapped coordinate back to the matching
+    // Shop record and opens that shop's existing details dialog.
     ShopCategories.all.forEach { category ->
         val sourceId = "shops-source-${category.key}"
-        val iconLayerId = "shops-icon-${category.key}"
-        val labelLayerId = "shops-label-${category.key}"
-        style.addImage("shop_icon_${category.key}", createShopMarkerBitmap(category.icon))
+        val layerId = "shops-dot-${category.key}"
         val features = shops.filter {
             ShopCategories.find(it.categoryKey).key == category.key &&
                 it.latitude.isFinite() && it.longitude.isFinite() &&
                 it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
         }.map { shop ->
             Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                addStringProperty("shopId", shop.id.toString())
                 addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
             }
         }
         style.addSource(GeoJsonSource(sourceId, FeatureCollection.fromFeatures(features)))
-        // Keep icon and name in separate layers so a font/image issue cannot
-        // hide both parts of a saved shop marker.
         style.addLayer(
-            SymbolLayer(iconLayerId, sourceId).withProperties(
-                iconImage("shop_icon_${category.key}"),
-                iconSize(0.72f),
-                iconAllowOverlap(true),
-                iconIgnorePlacement(true),
-            )
-        )
-        style.addLayer(
-            SymbolLayer(labelLayerId, sourceId).withProperties(
-                textField("{name}"),
-                textSize(13f),
-                textColor("#18352A"),
-                textHaloColor("#FFFFFF"),
-                textHaloWidth(2f),
-                textAllowOverlap(true),
-                textIgnorePlacement(true),
-                textOffset(arrayOf(0f, 1.4f))
+            CircleLayer(layerId, sourceId).withProperties(
+                circleColor("#E53935"),
+                circleRadius(9f),
+                circleStrokeColor("#FFFFFF"),
+                circleStrokeWidth(2.5f)
             )
         )
     }
