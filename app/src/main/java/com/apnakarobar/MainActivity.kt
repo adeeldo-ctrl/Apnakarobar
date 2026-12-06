@@ -1466,7 +1466,6 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
                 iconSize(0.72f),
                 iconAllowOverlap(true),
                 iconIgnorePlacement(true),
-                iconAnchor("bottom")
             )
         )
         style.addLayer(
@@ -1478,8 +1477,7 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
                 textHaloWidth(2f),
                 textAllowOverlap(true),
                 textIgnorePlacement(true),
-                textAnchor("top"),
-                textOffset(arrayOf(0f, 0.25f))
+                textOffset(arrayOf(0f, 1.4f))
             )
         )
     }
