@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationListener
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -305,16 +306,14 @@ private fun ApnaKarobarApp() {
         if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         ) {
-            val location = getLastKnownLocation(context)
-            if (location != null) {
+            locationMessage = "GPS satellite se current location mil rahi hai..."
+            requestCurrentLocation(context, onLocation = { location ->
                 selectedPoint = LatLng(location.latitude, location.longitude)
                 currentLocation = LatLng(location.latitude, location.longitude)
-                locationMessage = "Current location selected"
-            } else {
-                locationMessage = "Location nahi mili. GPS on karke dobara try karein."
-            }
+                locationMessage = "Current GPS location mil gayi"
+            }, onError = { message -> locationMessage = message })
         } else {
-            locationMessage = "Location permission nahi di gayi"
+            locationMessage = "Location permission nahi di gayi. App settings mein Location allow karein."
         }
     }
 
@@ -388,12 +387,12 @@ private fun ApnaKarobarApp() {
                             val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                             if (fine || coarse) {
-                                val location = getLastKnownLocation(context)
-                                if (location != null) {
+                                locationMessage = "GPS se current location mil rahi hai..."
+                                requestCurrentLocation(context, onLocation = { location ->
                                     selectedPoint = LatLng(location.latitude, location.longitude)
                                     currentLocation = LatLng(location.latitude, location.longitude)
-                                    locationMessage = "Current location selected"
-                                } else locationMessage = "GPS location abhi available nahi"
+                                    locationMessage = "Current GPS location mil gayi"
+                                }, onError = { locationMessage = it })
                             } else {
                                 locationPermission.launch(arrayOf(
                                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -434,10 +433,11 @@ private fun ApnaKarobarApp() {
                         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         if (fine || coarse) {
-                            getLastKnownLocation(context)?.let { location ->
+                            locationMessage = "GPS se current location mil rahi hai..."
+                            requestCurrentLocation(context, onLocation = { location ->
                                 currentLocation = LatLng(location.latitude, location.longitude)
-                                locationMessage = "Aapki current location map par show ho rahi hai"
-                            } ?: run { locationMessage = "GPS location abhi available nahi; location button dabayein." }
+                                locationMessage = "Aapki current GPS location map par show ho rahi hai"
+                            }, onError = { locationMessage = it })
                         } else {
                             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         }
@@ -523,12 +523,13 @@ private fun ApnaKarobarApp() {
                                     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                     if (fine || coarse) {
-                                        getLastKnownLocation(context)?.let { location ->
+                                        locationMessage = "GPS se current location mil rahi hai..."
+                                        requestCurrentLocation(context, onLocation = { location ->
                                             focusedShop = null
                                             currentLocation = LatLng(location.latitude, location.longitude)
                                             gpsRecenterTrigger++
-                                            locationMessage = "Current location map par show ho rahi hai"
-                                        } ?: run { locationMessage = "GPS location abhi available nahi" }
+                                            locationMessage = "Current GPS location map par show ho rahi hai"
+                                        }, onError = { locationMessage = it })
                                     } else {
                                         locationPermission.launch(arrayOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -1449,7 +1450,7 @@ private fun MapPanel(
         val origin = currentLocation
         val style = loadedStyle
         if (origin == null) {
-            onRouteStatus("Pehle My Location dabayein taake GPS location mil sake.")
+            onRouteStatus("Direction ke liye GPS location chahiye. Location permission allow karke GPS on karein.")
             return@LaunchedEffect
         }
         if (style == null) return@LaunchedEffect
@@ -1798,6 +1799,54 @@ private fun AddShopDialog(
         },
         dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Suppress("MissingPermission")
+private fun requestCurrentLocation(
+    context: android.content.Context,
+    onLocation: (Location) -> Unit,
+    onError: (String) -> Unit
+) {
+    val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
+    val providers = manager.getProviders(true).filter { provider ->
+        provider == LocationManager.GPS_PROVIDER || provider == LocationManager.NETWORK_PROVIDER
+    }
+    if (providers.isEmpty()) {
+        onError("GPS band hai. Phone Settings mein Location/GPS on karein.")
+        return
+    }
+    var finished = false
+    val mainHandler = Handler(Looper.getMainLooper())
+    lateinit var listener: LocationListener
+    val timeout = Runnable {
+        if (!finished) {
+            finished = true
+            runCatching { manager.removeUpdates(listener) }
+            onError("GPS signal nahi mila. Khuli jagah par ja kar GPS dobara try karein.")
+        }
+    }
+    listener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            if (finished) return
+            finished = true
+            mainHandler.removeCallbacks(timeout)
+            runCatching { manager.removeUpdates(this) }
+            onLocation(location)
+        }
+    }
+    mainHandler.postDelayed(timeout, 25000L)
+    var requested = false
+    providers.forEach { provider ->
+        runCatching {
+            manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+            requested = true
+        }
+    }
+    if (!requested && !finished) {
+        finished = true
+        mainHandler.removeCallbacks(timeout)
+        onError("GPS location service start nahi ho saki. Phone settings mein Location permission check karein.")
+    }
 }
 
 @Suppress("MissingPermission")
