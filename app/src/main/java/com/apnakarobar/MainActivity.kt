@@ -17,6 +17,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
 import java.io.File
 import java.io.FileOutputStream
 import androidx.compose.foundation.Image
@@ -107,6 +110,10 @@ import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -1207,7 +1214,7 @@ private fun MapPanel(
         val features = shops.map {
             Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
                 addStringProperty("name", it.displayName)
-                addStringProperty("icon", ShopCategories.find(it.categoryKey).icon)
+                addStringProperty("iconImage", "shop_icon_${ShopCategories.find(it.categoryKey).key}")
             }
         }
         (style.getSource("shops-source") as? GeoJsonSource)
@@ -1350,7 +1357,36 @@ private class FiveSecondHoldMapView(context: android.content.Context) : MapView(
     }
 }
 
+private fun createShopMarkerBitmap(symbol: String): Bitmap {
+    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(22, 120, 74)
+        style = Paint.Style.FILL
+    }
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 7f
+    }
+    val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = 43f
+        typeface = Typeface.DEFAULT
+    }
+    canvas.drawCircle(48f, 48f, 41f, circlePaint)
+    canvas.drawCircle(48f, 48f, 41f, borderPaint)
+    val bounds = android.graphics.Rect()
+    iconPaint.getTextBounds(symbol, 0, symbol.length, bounds)
+    canvas.drawText(symbol, 48f, 48f - bounds.exactCenterY(), iconPaint)
+    return bitmap
+}
+
 private fun installShopLayers(style: Style, shops: List<Shop>) {
+    ShopCategories.all.forEach { category ->
+        style.addImage("shop_icon_${category.key}", createShopMarkerBitmap(category.icon))
+    }
     val features = shops.map {
         Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
             addStringProperty("name", it.displayName)
@@ -1368,8 +1404,12 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     )
     style.addLayer(
         SymbolLayer("shops-labels", "shops-source").withProperties(
-            textField("{icon} {name}"),
-            textSize(12f),
+            iconImage("{iconImage}"),
+            iconSize(0.62f),
+            iconAllowOverlap(true),
+            iconIgnorePlacement(true),
+            textField("{name}"),
+            textSize(11f),
             textColor("#18352A"),
             textHaloColor("#FFFFFF"),
             textHaloWidth(2f),
