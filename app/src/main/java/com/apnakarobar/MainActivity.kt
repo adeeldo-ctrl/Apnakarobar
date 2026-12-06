@@ -702,7 +702,18 @@ private fun ApnaKarobarApp() {
                                             OutlinedButton(onClick = {
                                                 mapRouteRequestId++
                                                 mapRouteRequest = shop to mapRouteRequestId
-                                                locationMessage = "Map par route tayyar ho raha hai..."
+                                                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                                if (!fine && !coarse) {
+                                                    locationMessage = "Direction ke liye location permission allow karein."
+                                                    locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                                } else {
+                                                    locationMessage = "GPS se current location mil rahi hai..."
+                                                    requestCurrentLocation(context, onLocation = { location ->
+                                                        currentLocation = LatLng(location.latitude, location.longitude)
+                                                        locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
+                                                    }, onError = { locationMessage = it })
+                                                }
                                             }, modifier = Modifier.weight(1f).height(34.dp),
                                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                                 Text("Direction", maxLines = 1, softWrap = false,
@@ -914,7 +925,18 @@ private fun ApnaKarobarApp() {
                 showShopDetails = false
                 showMap = true
                 activeScreen = "map"
-                locationMessage = "Map par route tayyar ho raha hai..."
+                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (!fine && !coarse) {
+                    locationMessage = "Direction ke liye location permission allow karein."
+                    locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                } else {
+                    locationMessage = "GPS se current location mil rahi hai..."
+                    requestCurrentLocation(context, onLocation = { location ->
+                        currentLocation = LatLng(location.latitude, location.longitude)
+                        locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
+                    }, onError = { locationMessage = it })
+                }
             },
             onDelete = { deleteShopTarget = selectedShop; showShopDetails = false }
         )
@@ -1834,7 +1856,7 @@ private fun requestCurrentLocation(
             onLocation(location)
         }
     }
-    mainHandler.postDelayed(timeout, 25000L)
+    mainHandler.postDelayed(timeout, 60000L)
     var requested = false
     providers.forEach { provider ->
         runCatching {
