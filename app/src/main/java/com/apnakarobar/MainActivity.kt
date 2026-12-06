@@ -2,6 +2,7 @@ package com.apnakarobar
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
 import android.os.Bundle
@@ -147,6 +148,8 @@ private fun ApnaKarobarApp() {
     var mapInitializationError by remember { mutableStateOf<String?>(null) }
     var mapLoadMessage by remember { mutableStateOf<String?>(null) }
     var mapRefreshTrigger by remember { mutableStateOf(0) }
+    var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
+    var focusedShop by remember { mutableStateOf<Shop?>(null) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
         it.owner.contains(searchQuery, ignoreCase = true) ||
@@ -350,6 +353,7 @@ private fun ApnaKarobarApp() {
                     }
                     Button(onClick = {
                         activeScreen = "map"
+                        focusedShop = selectedShop
                         mapInitializationError = null
                         mapLoadMessage = "Map view tayar ho raha hai; server response abhi confirm nahi hua."
                         Handler(Looper.getMainLooper()).postDelayed({
@@ -421,8 +425,20 @@ private fun ApnaKarobarApp() {
                                 onBoundsChanged = { visibleMapBounds = it },
                                 onMapTap = {
                                     selectedPoint = it
-                                    locationMessage = "Selected: %.5f, %.5f".format(it.latitude, it.longitude)
+                                    locationMessage = "Selected: %.5f, %.5f — dukandar ki details add karein".format(it.latitude, it.longitude)
+                                    showAddDialog = true
                                 },
+                                onShopTap = { shop ->
+                                    focusedShop = shop
+                                    selectedPoint = LatLng(shop.latitude, shop.longitude)
+                                    selectedShop = shop
+                                    searchQuery = ""
+                                    scope.launch {
+                                        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
+                                        showShopDetails = true
+                                    }
+                                },
+                                focusedShop = focusedShop,
                                 modifier = Modifier.fillMaxSize()
                             )
                             Column(
@@ -568,6 +584,9 @@ private fun ApnaKarobarApp() {
                                 ShopRow(shop = shop, onClick = {
                                     selectedPoint = LatLng(shop.latitude, shop.longitude)
                                     selectedShop = shop
+                                    focusedShop = shop
+                                    activeScreen = "map"
+                                    showMap = true
                                     scope.launch {
                                         selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
                                         showShopDetails = true
@@ -629,7 +648,13 @@ private fun ApnaKarobarApp() {
             onGalleryPhoto = {
                 showShopDetails = false
                 galleryPhotoLauncher.launch("image/*")
-            }
+            },
+            onDirections = {
+                val shop = selectedShop!!
+                val url = "https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving"
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            },
+            onDelete = { deleteShopTarget = selectedShop; showShopDetails = false }
         )
     }
 
@@ -800,7 +825,9 @@ private fun ShopDetailDialog(
     onAddSale: () -> Unit,
     onAddPayment: () -> Unit,
     onCameraPhoto: () -> Unit,
-    onGalleryPhoto: () -> Unit
+    onGalleryPhoto: () -> Unit,
+    onDirections: () -> Unit,
+    onDelete: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -825,10 +852,12 @@ private fun ShopDetailDialog(
                     color = if (shop.balance > 0) Color(0xFFB45309) else Color(0xFF16784A)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onDirections, modifier = Modifier.weight(1f)) { Text("Directions") }
                     OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Edit details") }
                     Button(onClick = onAddSale, modifier = Modifier.weight(1f)) { Text("Add sale") }
                     OutlinedButton(onClick = onAddPayment, modifier = Modifier.weight(1f)) { Text("Payment") }
                 }
+                OutlinedButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) { Text("Delete shop") }
                 Text("Transaction history", style = MaterialTheme.typography.titleSmall)
                 if (transactions.isEmpty()) {
                     Text("Abhi koi sale ya payment record nahi.", style = MaterialTheme.typography.bodySmall)
@@ -907,6 +936,8 @@ private fun MapPanel(
     currentLocation: LatLng?,
     onBoundsChanged: (LatLngBounds) -> Unit,
     onMapTap: (LatLng) -> Unit,
+    onShopTap: (Shop) -> Unit,
+    focusedShop: Shop?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -960,7 +991,12 @@ private fun MapPanel(
                             onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
                         map.addOnMapClickListener { point ->
-                            onMapTap(point)
+                            val tapped = shops.firstOrNull { shop ->
+                                val screen = map.projection.toScreenLocation(LatLng(shop.latitude, shop.longitude))
+                                val tap = map.projection.toScreenLocation(point)
+                                kotlin.math.hypot((screen.x - tap.x).toDouble(), (screen.y - tap.y).toDouble()) <= 48.0
+                            }
+                            if (tapped != null) onShopTap(tapped) else onMapTap(point)
                             true
                         }
                     }
@@ -1014,6 +1050,16 @@ private fun MapPanel(
         }
         (style.getSource("shops-source") as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    LaunchedEffect(focusedShop, loadedStyle) {
+        val shop = focusedShop ?: return@LaunchedEffect
+        loadedStyle ?: return@LaunchedEffect
+        mapView.getMapAsync { map ->
+            map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(
+                LatLng(shop.latitude, shop.longitude), 16.0
+            ))
+        }
     }
 
     LaunchedEffect(currentLocation, loadedStyle) {
