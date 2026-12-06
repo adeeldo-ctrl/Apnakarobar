@@ -141,6 +141,20 @@ class ShopDatabase(context: Context) :
     }
 
 
+    fun deleteShop(shopId: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("transactions", "shop_id = ?", arrayOf(shopId.toString()))
+            val deleted = db.delete("shops", "id = ?", arrayOf(shopId.toString()))
+            check(deleted > 0) { "Dukandar nahi mila." }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+
     fun getProducts(): List<Product> {
         val result = mutableListOf<Product>()
         readableDatabase.query("products", null, null, null, null, null, "name COLLATE NOCASE ASC").use { cursor ->
