@@ -587,8 +587,12 @@ private fun ApnaKarobarApp() {
                                             style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
-                                if (showMapShopList || searchQuery.isNotBlank()) {
-                                    Card(modifier = Modifier.fillMaxWidth()) {
+                                AnimatedVisibility(
+                                    visible = showMapShopList || searchQuery.isNotBlank(),
+                                    enter = fadeIn() + slideInVertically { -it / 4 },
+                                    exit = fadeOut() + slideOutVertically { -it / 4 }
+                                ) {
+                                    Card(modifier = Modifier.fillMaxWidth().animateContentSize()) {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -643,10 +647,10 @@ private fun ApnaKarobarApp() {
                                 val shop = selectedShop!!
                                 Card(
                                     modifier = Modifier.align(Alignment.BottomCenter)
-                                        .fillMaxWidth().padding(10.dp),
+                                        .fillMaxWidth().padding(10.dp).animateContentSize(),
                                     shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1624,7 +1628,7 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
 @Composable
 private fun ShopRow(shop: Shop, onClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
