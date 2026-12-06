@@ -1048,7 +1048,7 @@ private fun MapPanel(
                         var suppressClickUntil = 0L
                         mapView.onFiveSecondHold = { x, y ->
                             val point = map.projection.fromScreenLocation(
-                                android.graphics.Point(x.toInt(), y.toInt())
+                                android.graphics.PointF(x, y)
                             )
                             val existingShop = shops.firstOrNull { shop ->
                                 val marker = map.projection.toScreenLocation(
