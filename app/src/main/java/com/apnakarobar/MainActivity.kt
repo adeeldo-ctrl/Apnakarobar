@@ -104,6 +104,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
@@ -1435,7 +1436,8 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     }
     val features = shops.map {
         Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
-            addStringProperty("name", it.displayName)
+            addStringProperty("name", it.displayName.ifBlank { "Dukandar" })
+            addStringProperty("categoryKey", ShopCategories.find(it.categoryKey).key)
             addStringProperty("iconImage", "shop_icon_${ShopCategories.find(it.categoryKey).key}")
         }
     }
@@ -1450,11 +1452,11 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     )
     style.addLayer(
         SymbolLayer("shops-labels", "shops-source").withProperties(
-            iconImage("{iconImage}"),
+            iconImage(Expression.get("iconImage")),
             iconSize(0.9f),
             iconAllowOverlap(true),
             iconIgnorePlacement(true),
-            textField("{name}"),
+            textField(Expression.get("name")),
             textSize(13f),
             textColor("#18352A"),
             textHaloColor("#FFFFFF"),
