@@ -177,6 +177,7 @@ private fun ApnaKarobarApp() {
     var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
     var showMapShopList by remember { mutableStateOf(false) }
+    var showSavedShopDialog by remember { mutableStateOf(false) }
     var gpsRecenterTrigger by remember { mutableStateOf(0) }
     val filteredShops = shops.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
@@ -383,7 +384,11 @@ private fun ApnaKarobarApp() {
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { activeScreen = "list"; showMap = false }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = {
+                        searchQuery = ""
+                        showSavedShopDialog = true
+                        scope.launch { refreshShops() }
+                    }, modifier = Modifier.weight(1f)) {
                         Text("Dukandar List", maxLines = 1, softWrap = false,
                             style = MaterialTheme.typography.labelLarge)
                     }
@@ -762,9 +767,12 @@ private fun ApnaKarobarApp() {
                                     focusedShop = shop
                                     activeScreen = "map"
                                     showMap = true
+                                    showShopDetails = false
+                                    showSavedShopDialog = false
+                                    showMapShopList = false
+                                    searchQuery = ""
                                     scope.launch {
                                         selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shop.id) }
-                                        showShopDetails = true
                                     }
                                 })
                             }
@@ -773,6 +781,45 @@ private fun ApnaKarobarApp() {
                 }
             }
         }
+    }
+
+    if (showSavedShopDialog) {
+        AlertDialog(
+            onDismissRequest = { showSavedShopDialog = false },
+            title = { Text("Saved Dukandar (${shops.size})") },
+            text = {
+                if (shops.isEmpty()) {
+                    Text("Abhi koi dukandar save nahi hua.")
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(shops, key = { it.id }) { shop ->
+                            ShopRow(shop = shop, onClick = {
+                                selectedPoint = LatLng(shop.latitude, shop.longitude)
+                                selectedShop = shop
+                                focusedShop = shop
+                                activeScreen = "map"
+                                showMap = true
+                                showShopDetails = false
+                                showSavedShopDialog = false
+                                showMapShopList = false
+                                searchQuery = ""
+                                scope.launch {
+                                    selectedTransactions = withContext(Dispatchers.IO) {
+                                        database.getTransactions(shop.id)
+                                    }
+                                }
+                            })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSavedShopDialog = false }) { Text("Close") }
+            }
+        )
     }
 
     if (showInventory) {
