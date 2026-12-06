@@ -24,7 +24,6 @@ import java.io.File
 import java.io.FileOutputStream
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -188,6 +187,8 @@ private fun ApnaKarobarApp() {
     var mapRefreshTrigger by remember { mutableStateOf(0) }
     var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
+    var mapRouteRequest by remember { mutableStateOf<Pair<Shop, Int>?>(null) }
+    var mapRouteRequestId by remember { mutableStateOf(0) }
     var showMapShopList by remember { mutableStateOf(false) }
     var showSavedShopDialog by remember { mutableStateOf(false) }
     var gpsRecenterTrigger by remember { mutableStateOf(0) }
@@ -511,6 +512,8 @@ private fun ApnaKarobarApp() {
                                     }
                                 },
                                 focusedShop = focusedShop,
+                                routeRequest = mapRouteRequest,
+                                onRouteStatus = { locationMessage = it },
                                 darkMode = darkTheme,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -695,9 +698,9 @@ private fun ApnaKarobarApp() {
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(onClick = {
-                                                val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving")
-                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                                                    .onFailure { locationMessage = "Direction app open nahi hui: ${it.message}" }
+                                                mapRouteRequestId++
+                                                mapRouteRequest = shop to mapRouteRequestId
+                                                locationMessage = "Map par route tayyar ho raha hai..."
                                             }, modifier = Modifier.weight(1f).height(34.dp),
                                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                                 Text("Direction", maxLines = 1, softWrap = false,
@@ -904,8 +907,12 @@ private fun ApnaKarobarApp() {
             },
             onDirections = {
                 val shop = selectedShop!!
-                val url = "https://www.google.com/maps/dir/?api=1&destination=${shop.latitude},${shop.longitude}&travelmode=driving"
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                mapRouteRequestId++
+                mapRouteRequest = shop to mapRouteRequestId
+                showShopDetails = false
+                showMap = true
+                activeScreen = "map"
+                locationMessage = "Map par route tayyar ho raha hai..."
             },
             onDelete = { deleteShopTarget = selectedShop; showShopDetails = false }
         )
@@ -1269,6 +1276,8 @@ private fun MapPanel(
     onMapLongPress: (LatLng) -> Unit,
     onShopTap: (Shop) -> Unit,
     focusedShop: Shop?,
+    routeRequest: Pair<Shop, Int>?,
+    onRouteStatus: (String) -> Unit,
     darkMode: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -1431,6 +1440,86 @@ private fun MapPanel(
                 onBoundsChanged(map.projection.visibleRegion.latLngBounds)
             }
         }
+    }
+
+    LaunchedEffect(routeRequest?.second, currentLocation, loadedStyle) {
+        val request = routeRequest ?: return@LaunchedEffect
+        val destination = request.first
+        val origin = currentLocation
+        val style = loadedStyle
+        if (origin == null) {
+            onRouteStatus("Pehle My Location dabayein taake GPS location mil sake.")
+            return@LaunchedEffect
+        }
+        if (style == null) return@LaunchedEffect
+        routeLoading = true
+        directionStatus = "Road route load ho raha hai..."
+        onRouteStatus(directionStatus)
+        val prefs = context.getSharedPreferences("apna_karobar_routes", android.content.Context.MODE_PRIVATE)
+        val cacheKey = "route_${destination.id}"
+        val routePoints = withContext(Dispatchers.IO) {
+            runCatching {
+                val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
+                val connection = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 9000
+                    readTimeout = 12000
+                    requestMethod = "GET"
+                }
+                try {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val root = JSONObject(body)
+                    val coordinates = root.getJSONArray("routes").getJSONObject(0)
+                        .getJSONObject("geometry").getJSONArray("coordinates")
+                    val points = (0 until coordinates.length()).map { index ->
+                        val pair = coordinates.getJSONArray(index)
+                        LatLng(pair.getDouble(1), pair.getDouble(0))
+                    }
+                    val cache = JSONObject().put("originLat", origin.latitude)
+                        .put("originLon", origin.longitude)
+                        .put("destinationLat", destination.latitude)
+                        .put("destinationLon", destination.longitude)
+                        .put("coordinates", coordinates)
+                    prefs.edit().putString(cacheKey, cache.toString()).apply()
+                    points
+                } finally { connection.disconnect() }
+            }.getOrElse {
+                runCatching {
+                    val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("No saved route"))
+                    val oldOrigin = LatLng(cache.getDouble("originLat"), cache.getDouble("originLon"))
+                    val oldDestination = LatLng(cache.getDouble("destinationLat"), cache.getDouble("destinationLon"))
+                    val distance = FloatArray(1)
+                    android.location.Location.distanceBetween(
+                        origin.latitude, origin.longitude, oldOrigin.latitude, oldOrigin.longitude, distance
+                    )
+                    require(distance[0] <= 150f) { "Saved route starts too far from current location" }
+                    require(kotlin.math.abs(oldDestination.latitude - destination.latitude) < 0.00001 &&
+                        kotlin.math.abs(oldDestination.longitude - destination.longitude) < 0.00001) { "Saved route destination changed" }
+                    val coords = cache.getJSONArray("coordinates")
+                    (0 until coords.length()).map { index ->
+                        val pair = coords.getJSONArray(index)
+                        LatLng(pair.getDouble(1), pair.getDouble(0))
+                    }
+                }.onSuccess { onRouteStatus("Internet nahi hai — qareebi saved route offline dikhaya ja raha hai.") }
+                 .getOrElse { throw it }
+            }
+        }.onFailure { error ->
+            directionStatus = "Route nahi mil saka: internet check karein ya GPS dobara hasil karein."
+            onRouteStatus(directionStatus)
+        }.getOrNull()
+        if (routePoints != null && routePoints.size >= 2) {
+            val routeStyle = loadedStyle
+            val source = routeStyle?.getSource("route-source") as? GeoJsonSource
+            source?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(routePoints.map {
+                org.maplibre.geojson.Point.fromLngLat(it.longitude, it.latitude)
+            })))
+            mapView.getMapAsync { map ->
+                val midpoint = routePoints[routePoints.size / 2]
+                map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(midpoint, 14.5))
+            }
+            directionStatus = if (routePoints.size > 2) "Route map par show ho raha hai." else "Route map par show ho raha hai."
+            if (directionStatus.isNotBlank()) onRouteStatus(directionStatus)
+        }
+        routeLoading = false
     }
 
     LaunchedEffect(pendingPoint, loadedStyle) {
