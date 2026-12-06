@@ -885,59 +885,73 @@ private fun MapPanel(
     onMapTap: (LatLng) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var mapView by remember { mutableStateOf<MapView?>(null) }
+    // Keep one native MapView for the full lifetime of this map screen.
+    // Creating it in AndroidView.factory and then changing Compose state from
+    // that factory caused the lifecycle effect to dispose/recreate around the
+    // same native view, leaving its renderer without a stable lifecycle.
+    val mapView = remember(context) { MapView(context) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
 
     AndroidView(
         modifier = modifier,
-        factory = { viewContext ->
-            MapView(viewContext).also { view ->
-                mapView = view
-                view.onCreate(Bundle())
-                // AndroidView's factory runs after the Activity may already be
-                // RESUMED. Start MapView now so getMapAsync can initialize its
-                // renderer; the observer below handles only later transitions.
-                val initialState = lifecycleOwner.lifecycle.currentState
-                if (initialState.isAtLeast(Lifecycle.State.STARTED)) view.onStart()
-                if (initialState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume()
-                view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
-                view.addOnDidFinishLoadingMapListener { onMapRendered() }
-                view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
-                // AndroidView.factory runs before Compose attaches the native view.
-                // MapLibre's renderer needs an attached, laid-out MapView; defer
-                // getMapAsync until the view's posted queue runs after attachment.
-                view.post {
-                    if (view.isAttachedToWindow) {
-                        view.getMapAsync { map ->
-                            map.cameraPosition = CameraPosition.Builder()
-                                .target(currentLocation ?: LatLng(24.8607, 67.0011))
-                                .zoom(if (currentLocation != null) 14.0 else 11.0)
-                                .build()
-                            map.addOnCameraIdleListener {
-                                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
-                            }
-                            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                                onStyleLoaded()
-                                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
-                                loadedStyle = style
-                                installShopLayers(style, shops)
-                                style.addSource(GeoJsonSource("user-location-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
-                                style.addLayer(CircleLayer("user-location-point", "user-location-source").withProperties(
-                                    circleColor("#2563EB"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
-                                ))
-                            }
-                            map.addOnMapClickListener { point ->
-                                onMapTap(point)
-                                true
-                            }
+        factory = {
+            mapView.apply {
+                onCreate(Bundle())
+                addOnWillStartLoadingMapListener { onMapRequestStarted() }
+                addOnDidFinishLoadingMapListener { onMapRendered() }
+                addOnDidFailLoadingMapListener { message -> onMapError(message) }
+
+                var mapRequestIssued = false
+                fun requestMapWhenAttached() {
+                    if (mapRequestIssued || !isAttachedToWindow) return
+                    mapRequestIssued = true
+                    getMapAsync { map ->
+                        map.cameraPosition = CameraPosition.Builder()
+                            .target(currentLocation ?: LatLng(24.8607, 67.0011))
+                            .zoom(if (currentLocation != null) 14.0 else 11.0)
+                            .build()
+                        map.addOnCameraIdleListener {
+                            onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
-                    } else {
-                        onMapError("MapView window se attach nahi hua; MapLibre renderer start nahi ho saka.")
+                        map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                            loadedStyle = style
+                            installShopLayers(style, shops)
+                            style.addSource(
+                                GeoJsonSource(
+                                    "user-location-source",
+                                    FeatureCollection.fromFeatures(emptyList<Feature>())
+                                )
+                            )
+                            style.addLayer(
+                                CircleLayer("user-location-point", "user-location-source").withProperties(
+                                    circleColor("#2563EB"),
+                                    circleRadius(9f),
+                                    circleStrokeColor("#FFFFFF"),
+                                    circleStrokeWidth(3f)
+                                )
+                            )
+                            onStyleLoaded()
+                            onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+                        }
+                        map.addOnMapClickListener { point ->
+                            onMapTap(point)
+                            true
+                        }
                     }
                 }
+
+                addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(view: android.view.View) {
+                        view.post { requestMapWhenAttached() }
+                    }
+                    override fun onViewDetachedFromWindow(view: android.view.View) = Unit
+                })
+                if (isAttachedToWindow) post { requestMapWhenAttached() }
             }
-        },        update = { }
+        },
+        update = { }
     )
 
     LaunchedEffect(shops, loadedStyle) {
@@ -957,44 +971,65 @@ private fun MapPanel(
         (style.getSource("user-location-source") as? GeoJsonSource)?.setGeoJson(
             Feature.fromGeometry(Point.fromLngLat(user.longitude, user.latitude))
         )
-        mapView?.getMapAsync { map ->
+        mapView.getMapAsync { map ->
             map.cameraPosition = CameraPosition.Builder().target(user).zoom(14.0).build()
         }
     }
 
     DisposableEffect(lifecycleOwner, mapView) {
-        val view = mapView
-        var mapViewDestroyed = false
-        fun destroyMapViewOnce() {
-            if (!mapViewDestroyed) {
-                mapViewDestroyed = true
-                runCatching { view?.onDestroy() }
+        var started = false
+        var resumed = false
+        var destroyed = false
+        fun startView() {
+            if (!started && !destroyed) {
+                mapView.onStart()
+                started = true
             }
         }
+        fun resumeView() {
+            startView()
+            if (!resumed && !destroyed) {
+                mapView.onResume()
+                resumed = true
+            }
+        }
+        fun pauseView() {
+            if (resumed && !destroyed) {
+                mapView.onPause()
+                resumed = false
+            }
+        }
+        fun stopView() {
+            pauseView()
+            if (started && !destroyed) {
+                mapView.onStop()
+                started = false
+            }
+        }
+        fun destroyView() {
+            if (!destroyed) {
+                stopView()
+                destroyed = true
+                mapView.onDestroy()
+            }
+        }
+
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> view?.onStart()
-                Lifecycle.Event.ON_RESUME -> view?.onResume()
-                Lifecycle.Event.ON_PAUSE -> view?.onPause()
-                Lifecycle.Event.ON_STOP -> view?.onStop()
-                Lifecycle.Event.ON_DESTROY -> destroyMapViewOnce()
+                Lifecycle.Event.ON_START -> startView()
+                Lifecycle.Event.ON_RESUME -> resumeView()
+                Lifecycle.Event.ON_PAUSE -> pauseView()
+                Lifecycle.Event.ON_STOP -> stopView()
+                Lifecycle.Event.ON_DESTROY -> destroyView()
                 else -> Unit
             }
         }
-        // LifecycleRegistry replays the current state synchronously from
-        // addObserver(). The factory already applied that initial state, so
-        // ignore only this registration replay to avoid duplicate callbacks.
-        var registeringObserver = true
-        val guardedObserver = LifecycleEventObserver { owner, event ->
-            if (!registeringObserver) observer.onStateChanged(owner, event)
-        }
-        lifecycleOwner.lifecycle.addObserver(guardedObserver)
-        registeringObserver = false
+        // Adding the observer replays the Activity's current state, including
+        // START/RESUME when the map screen opens after the Activity is ready.
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(guardedObserver)
             lifecycleOwner.lifecycle.removeObserver(observer)
-            destroyMapViewOnce()
-            mapView = null
+            destroyView()
             loadedStyle = null
         }
     }
