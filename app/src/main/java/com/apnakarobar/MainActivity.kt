@@ -97,6 +97,7 @@ import com.apnakarobar.data.ShopCategories
 import com.apnakarobar.data.ShopTransaction
 import com.apnakarobar.data.Product
 import com.apnakarobar.data.OfflineMapDownloader
+import com.apnakarobar.data.OfflineRoadRouter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1482,7 +1483,9 @@ private fun MapPanel(
                     points to false
                 } finally { connection.disconnect() }
             }.recoverCatching {
-                val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("No saved route"))
+                val offlineRoadRoute = OfflineRoadRouter.route(context, origin, destination)
+                if (offlineRoadRoute != null) return@recoverCatching offlineRoadRoute to true
+                val cache = JSONObject(prefs.getString(cacheKey, null) ?: error("Offline road data download nahi hua"))
                 val oldOrigin = LatLng(cache.getDouble("originLat"), cache.getDouble("originLon"))
                 val oldDestination = LatLng(cache.getDouble("destinationLat"), cache.getDouble("destinationLon"))
                 val distance = FloatArray(1)
@@ -1506,7 +1509,7 @@ private fun MapPanel(
         }.getOrNull()
         if (routeData != null) {
             val routePoints = routeData.first
-            if (routeData.second) onRouteStatus("Internet nahi hai — qareebi saved route offline dikhaya ja raha hai.")
+            if (routeData.second) onRouteStatus("Offline road data se route calculate ho raha hai.")
             val routeStyle = loadedStyle
             val source = routeStyle?.getSource("route-source") as? GeoJsonSource
             source?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(routePoints.map {
