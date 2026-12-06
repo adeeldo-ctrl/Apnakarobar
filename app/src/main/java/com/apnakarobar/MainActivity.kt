@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1206,6 +1207,7 @@ private fun MapPanel(
         val features = shops.map {
             Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
                 addStringProperty("name", it.displayName)
+                addStringProperty("icon", ShopCategories.find(it.categoryKey).icon)
             }
         }
         (style.getSource("shops-source") as? GeoJsonSource)
