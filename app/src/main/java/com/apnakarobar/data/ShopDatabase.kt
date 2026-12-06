@@ -137,6 +137,7 @@ class ShopDatabase(context: Context) :
             put("latitude", shop.latitude)
             put("longitude", shop.longitude)
             put("notes", shop.notes)
+            put("category_key", shop.categoryKey)
             put("photo_path", shop.photoPath)
             put("total_sales", shop.totalSales)
             put("total_paid", shop.totalPaid)
