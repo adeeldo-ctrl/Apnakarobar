@@ -658,6 +658,37 @@ private fun ApnaKarobarApp() {
         )
     }
 
+    if (deleteShopTarget != null) {
+        val target = deleteShopTarget!!
+        AlertDialog(
+            onDismissRequest = { deleteShopTarget = null },
+            title = { Text("Dukandar delete karein?") },
+            text = { Text("${target.displayName} aur is ke sale/payment records is phone se delete ho jayenge. Yeh action wapas nahi hoga.") },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                database.deleteShop(target.id)
+                                target.photoPath?.let { File(it).delete() }
+                            }
+                            refreshShops()
+                            selectedShop = null
+                            selectedTransactions = emptyList()
+                            focusedShop = null
+                            deleteShopTarget = null
+                            locationMessage = "Dukandar delete ho gaya"
+                        }.onFailure {
+                            deleteShopTarget = null
+                            locationMessage = "Delete nahi hua: ${it.message}"
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { OutlinedButton(onClick = { deleteShopTarget = null }) { Text("Cancel") } }
+        )
+    }
+
     if (showEditShopDialog && selectedShop != null) {
         EditShopDialog(
             shop = selectedShop!!,
