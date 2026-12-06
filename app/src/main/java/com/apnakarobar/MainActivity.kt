@@ -506,21 +506,6 @@ private fun ApnaKarobarApp() {
                                     .fillMaxWidth().padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Card(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        "Naya dukandar add karne ke liye map par 5 seconds press-and-hold karein. Normal tap se form nahi khulega.",
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                mapLoadMessage?.let { message ->
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Text(message, modifier = Modifier.padding(10.dp),
-                                            color = Color(0xFFB45309),
-                                            style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1463,12 +1448,12 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     )
     style.addLayer(
         SymbolLayer("shops-labels", "shops-source").withProperties(
-            iconImage("{iconImage}"),
-            iconSize(0.62f),
+            iconImage(org.maplibre.android.style.expressions.Expression.get("iconImage")),
+            iconSize(0.9f),
             iconAllowOverlap(true),
             iconIgnorePlacement(true),
-            textField("{name}"),
-            textSize(11f),
+            textField(org.maplibre.android.style.expressions.Expression.get("name")),
+            textSize(13f),
             textColor("#18352A"),
             textHaloColor("#FFFFFF"),
             textHaloWidth(2f),
