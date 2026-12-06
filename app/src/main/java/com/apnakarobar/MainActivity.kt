@@ -513,11 +513,15 @@ private fun ApnaKarobarApp() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     OutlinedButton(
-                                        onClick = { showMapShopList = !showMapShopList; searchQuery = "" },
+                                        onClick = {
+                                            showMapShopList = !showMapShopList
+                                            searchQuery = ""
+                                            if (shops.isEmpty()) scope.launch { refreshShops() }
+                                        },
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Default.Search, contentDescription = "Search saved shops")
-                                        Text(if (showMapShopList) " Hide shops" else " Search saved shops")
+                                        Icon(Icons.Default.Search, contentDescription = "Dukandar list")
+                                        Text(if (showMapShopList) " Hide list" else " Dukandar List")
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -547,6 +551,12 @@ private fun ApnaKarobarApp() {
                                                     focusedShop = shop
                                                     searchQuery = ""
                                                     showMapShopList = false
+                                                    scope.launch {
+                                                        selectedTransactions = withContext(Dispatchers.IO) {
+                                                            database.getTransactions(shop.id)
+                                                        }
+                                                        showShopDetails = true
+                                                    }
                                                 })
                                             }
                                         }
@@ -794,8 +804,9 @@ private fun ApnaKarobarApp() {
                     withContext(Dispatchers.IO) {
                         database.updateShop(current.copy(name = name, owner = owner, phone = phone, notes = notes, categoryKey = categoryKey))
                     }
-                    refreshShops()
-                    selectedShop = shops.firstOrNull { it.id == current.id }
+                    val updatedShops = withContext(Dispatchers.IO) { database.getShops() }
+                    shops = updatedShops
+                    selectedShop = updatedShops.firstOrNull { it.id == current.id }
                     showEditShopDialog = false
                     showShopDetails = true
                     locationMessage = "Shop details update ho gayi hain"
