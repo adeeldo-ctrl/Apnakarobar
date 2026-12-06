@@ -904,27 +904,36 @@ private fun MapPanel(
                 view.addOnWillStartLoadingMapListener { onMapRequestStarted() }
                 view.addOnDidFinishLoadingMapListener { onMapRendered() }
                 view.addOnDidFailLoadingMapListener { message -> onMapError(message) }
-                view.getMapAsync { map ->
-                    map.cameraPosition = CameraPosition.Builder()
-                        .target(currentLocation ?: LatLng(24.8607, 67.0011))
-                        .zoom(if (currentLocation != null) 14.0 else 11.0)
-                        .build()
-                    map.addOnCameraIdleListener {
-                        onBoundsChanged(map.projection.visibleRegion.latLngBounds)
-                    }
-                    map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
-                        onStyleLoaded()
-                        onBoundsChanged(map.projection.visibleRegion.latLngBounds)
-                        loadedStyle = style
-                        installShopLayers(style, shops)
-                        style.addSource(GeoJsonSource("user-location-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
-                        style.addLayer(CircleLayer("user-location-point", "user-location-source").withProperties(
-                            circleColor("#2563EB"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
-                        ))
-                    }
-                    map.addOnMapClickListener { point ->
-                        onMapTap(point)
-                        true
+                // AndroidView.factory runs before Compose attaches the native view.
+                // MapLibre's renderer needs an attached, laid-out MapView; defer
+                // getMapAsync until the view's posted queue runs after attachment.
+                view.post {
+                    if (view.isAttachedToWindow) {
+                        view.getMapAsync { map ->
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(currentLocation ?: LatLng(24.8607, 67.0011))
+                                .zoom(if (currentLocation != null) 14.0 else 11.0)
+                                .build()
+                            map.addOnCameraIdleListener {
+                                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+                            }
+                            map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                                onStyleLoaded()
+                                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+                                loadedStyle = style
+                                installShopLayers(style, shops)
+                                style.addSource(GeoJsonSource("user-location-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
+                                style.addLayer(CircleLayer("user-location-point", "user-location-source").withProperties(
+                                    circleColor("#2563EB"), circleRadius(9f), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
+                                ))
+                            }
+                            map.addOnMapClickListener { point ->
+                                onMapTap(point)
+                                true
+                            }
+                        }
+                    } else {
+                        onMapError("MapView window se attach nahi hua; MapLibre renderer start nahi ho saka.")
                     }
                 }
             }
