@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class ShopDatabase(context: Context) :
-    SQLiteOpenHelper(context, "apna_karobar.db", null, 4) {
+    SQLiteOpenHelper(context, "apna_karobar.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -21,6 +21,7 @@ class ShopDatabase(context: Context) :
                 latitude REAL NOT NULL,
                 longitude REAL NOT NULL,
                 notes TEXT NOT NULL DEFAULT '',
+                category_key TEXT NOT NULL DEFAULT 'kirana',
                 photo_path TEXT,
                 total_sales REAL NOT NULL DEFAULT 0,
                 total_paid REAL NOT NULL DEFAULT 0,
@@ -84,6 +85,7 @@ class ShopDatabase(context: Context) :
         if (oldVersion < 2) createTransactionsTable(db)
         if (oldVersion < 3) db.execSQL("ALTER TABLE shops ADD COLUMN photo_path TEXT")
         if (oldVersion < 4) createInventoryTables(db)
+        if (oldVersion < 5) db.execSQL("ALTER TABLE shops ADD COLUMN category_key TEXT NOT NULL DEFAULT 'kirana'")
     }
 
     fun getShops(): List<Shop> {
@@ -99,6 +101,7 @@ class ShopDatabase(context: Context) :
                         latitude = cursor.getDouble(cursor.getColumnIndexOrThrow("latitude")),
                         longitude = cursor.getDouble(cursor.getColumnIndexOrThrow("longitude")),
                         notes = cursor.getString(cursor.getColumnIndexOrThrow("notes")),
+                        categoryKey = cursor.getString(cursor.getColumnIndexOrThrow("category_key")),
                         photoPath = cursor.getString(cursor.getColumnIndexOrThrow("photo_path")),
                         totalSales = cursor.getDouble(cursor.getColumnIndexOrThrow("total_sales")),
                         totalPaid = cursor.getDouble(cursor.getColumnIndexOrThrow("total_paid")),
@@ -117,6 +120,7 @@ class ShopDatabase(context: Context) :
             put("latitude", shop.latitude)
             put("longitude", shop.longitude)
             put("notes", shop.notes)
+            put("category_key", shop.categoryKey)
             put("photo_path", shop.photoPath)
             put("total_sales", shop.totalSales)
             put("total_paid", shop.totalPaid)
@@ -289,7 +293,7 @@ class ShopDatabase(context: Context) :
     fun exportJson(): String {
         val root = JSONObject()
         root.put("format", "apna-karobar-backup")
-        root.put("version", 3)
+        root.put("version", 4)
         val shopsJson = JSONArray()
         getShops().forEach { shop ->
             shopsJson.put(JSONObject().apply {
@@ -300,6 +304,7 @@ class ShopDatabase(context: Context) :
                 put("latitude", shop.latitude)
                 put("longitude", shop.longitude)
                 put("notes", shop.notes)
+                put("categoryKey", shop.categoryKey)
                 put("photoPath", shop.photoPath ?: JSONObject.NULL)
                 put("totalSales", shop.totalSales)
                 put("totalPaid", shop.totalPaid)
@@ -351,7 +356,7 @@ class ShopDatabase(context: Context) :
         val root = JSONObject(json)
         require(root.getString("format") == "apna-karobar-backup") { "Backup format supported nahi hai." }
         val version = root.getInt("version")
-        require(version in 1..3) { "Backup version supported nahi hai." }
+        require(version in 1..4) { "Backup version supported nahi hai." }
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -366,6 +371,7 @@ class ShopDatabase(context: Context) :
                     put("latitude", item.getDouble("latitude"))
                     put("longitude", item.getDouble("longitude"))
                     put("notes", item.optString("notes"))
+                    put("category_key", item.optString("categoryKey", "kirana"))
                     put("photo_path", if (item.isNull("photoPath")) null else item.optString("photoPath"))
                     put("total_sales", item.optDouble("totalSales", 0.0))
                     put("total_paid", item.optDouble("totalPaid", 0.0))
