@@ -27,9 +27,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.animateContentSize
 import androidx.compose.foundation.layout.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -1264,6 +1270,7 @@ private fun MapPanel(
     onMapLongPress: (LatLng) -> Unit,
     onShopTap: (Shop) -> Unit,
     focusedShop: Shop?,
+    darkMode: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1274,6 +1281,7 @@ private fun MapPanel(
     // same native view, leaving its renderer without a stable lifecycle.
     val mapView = remember(context) { FiveSecondHoldMapView(context) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
+    var styleInitialized by remember { mutableStateOf(false) }
     var directionStatus by remember { mutableStateOf("Dukandar select karein, phir Direction dabayein.") }
     var routeLoading by remember { mutableStateOf(false) }
     val mapScope = rememberCoroutineScope()
@@ -1299,38 +1307,10 @@ private fun MapPanel(
                         map.addOnCameraIdleListener {
                             onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
-                        map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
+                        map.setStyle(if (darkMode) "https://tiles.openfreemap.org/styles/dark" else "https://tiles.openfreemap.org/styles/liberty") { style ->
                             loadedStyle = style
-                            installShopLayers(style, shops)
-                            style.addSource(
-                                GeoJsonSource(
-                                    "user-location-source",
-                                    FeatureCollection.fromFeatures(emptyList<Feature>())
-                                )
-                            )
-                            style.addLayer(
-                                CircleLayer("user-location-point", "user-location-source").withProperties(
-                                    circleColor("#2563EB"),
-                                    circleRadius(9f),
-                                    circleStrokeColor("#FFFFFF"),
-                                    circleStrokeWidth(3f)
-                                )
-                            )
-                            style.addSource(
-                                GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>()))
-                            )
-                            style.addSource(GeoJsonSource("route-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
-                            style.addLayer(LineLayer("route-line", "route-source").withProperties(
-                                lineColor("#176B4A"), lineWidth(5f)
-                            ))
-                            style.addLayer(
-                                CircleLayer("pending-location-point", "pending-source").withProperties(
-                                    circleColor("#E53935"),
-                                    circleRadius(12f),
-                                    circleStrokeColor("#FFFFFF"),
-                                    circleStrokeWidth(3f)
-                                )
-                            )
+                            styleInitialized = true
+                            installMapStyleLayers(style, shops)
                             onStyleLoaded()
                             onBoundsChanged(map.projection.visibleRegion.latLngBounds)
                         }
@@ -1436,6 +1416,21 @@ private fun MapPanel(
             }
             (style.getSource("shops-source-${category.key}") as? GeoJsonSource)
                 ?.setGeoJson(FeatureCollection.fromFeatures(features))
+        }
+    }
+
+    LaunchedEffect(darkMode) {
+        if (!styleInitialized) return@LaunchedEffect
+        mapView.getMapAsync { map ->
+            map.setStyle(
+                if (darkMode) "https://tiles.openfreemap.org/styles/dark"
+                else "https://tiles.openfreemap.org/styles/liberty"
+            ) { style ->
+                loadedStyle = style
+                installMapStyleLayers(style, shops)
+                onStyleLoaded()
+                onBoundsChanged(map.projection.visibleRegion.latLngBounds)
+            }
         }
     }
 
@@ -1575,6 +1570,27 @@ private class FiveSecondHoldMapView(context: android.content.Context) : MapView(
         holdTask = null
         super.onDetachedFromWindow()
     }
+}
+
+private fun installMapStyleLayers(style: Style, shops: List<Shop>) {
+    installShopLayers(style, shops)
+    style.addSource(GeoJsonSource(
+        "user-location-source",
+        FeatureCollection.fromFeatures(emptyList<Feature>())
+    ))
+    style.addLayer(CircleLayer("user-location-point", "user-location-source").withProperties(
+        circleColor("#2563EB"), circleRadius(9f),
+        circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
+    ))
+    style.addSource(GeoJsonSource("pending-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
+    style.addSource(GeoJsonSource("route-source", FeatureCollection.fromFeatures(emptyList<Feature>())))
+    style.addLayer(LineLayer("route-line", "route-source").withProperties(
+        lineColor("#176B4A"), lineWidth(5f)
+    ))
+    style.addLayer(CircleLayer("pending-location-point", "pending-source").withProperties(
+        circleColor("#E53935"), circleRadius(12f),
+        circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
+    ))
 }
 
 private fun installShopLayers(style: Style, shops: List<Shop>) {
