@@ -1410,38 +1410,43 @@ private class FiveSecondHoldMapView(context: android.content.Context) : MapView(
 }
 
 private fun createShopMarkerBitmap(symbol: String): Bitmap {
-    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    // Draw the shop pictogram with Canvas rather than emoji glyphs. This keeps
+    // the saved marker visible on older Android fonts/renderers as well.
+    val bitmap = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(22, 120, 74)
         style = Paint.Style.FILL
     }
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         style = Paint.Style.STROKE
-        strokeWidth = 7f
+        strokeWidth = 6f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
     }
-    val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = 43f
-        typeface = Typeface.DEFAULT
+        style = Paint.Style.FILL
     }
-    canvas.drawCircle(48f, 48f, 41f, circlePaint)
-    canvas.drawCircle(48f, 48f, 41f, borderPaint)
-    val bounds = android.graphics.Rect()
-    iconPaint.getTextBounds(symbol, 0, symbol.length, bounds)
-    canvas.drawText(symbol, 48f, 48f - bounds.exactCenterY(), iconPaint)
+    // Map pin body and white storefront pictogram.
+    canvas.drawCircle(56f, 49f, 43f, fill)
+    canvas.drawCircle(56f, 49f, 43f, outline)
+    val roof = android.graphics.Path().apply {
+        moveTo(31f, 48f); lineTo(38f, 34f); lineTo(74f, 34f); lineTo(81f, 48f)
+    }
+    canvas.drawPath(roof, outline)
+    canvas.drawRect(36f, 49f, 76f, 76f, outline)
+    canvas.drawRect(49f, 59f, 62f, 76f, detail)
+    canvas.drawLine(36f, 57f, 76f, 57f, outline)
     return bitmap
 }
 
 private fun installShopLayers(style: Style, shops: List<Shop>) {
-    // One source and one symbol layer per category avoids relying on dynamic
-    // icon-image expressions, which can silently leave markers invisible on
-    // some Android MapLibre renderer versions.
     ShopCategories.all.forEach { category ->
         val sourceId = "shops-source-${category.key}"
-        val layerId = "shops-layer-${category.key}"
+        val iconLayerId = "shops-icon-${category.key}"
+        val labelLayerId = "shops-label-${category.key}"
         style.addImage("shop_icon_${category.key}", createShopMarkerBitmap(category.icon))
         val features = shops.filter {
             ShopCategories.find(it.categoryKey).key == category.key &&
@@ -1453,25 +1458,32 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
             }
         }
         style.addSource(GeoJsonSource(sourceId, FeatureCollection.fromFeatures(features)))
+        // Keep icon and name in separate layers so a font/image issue cannot
+        // hide both parts of a saved shop marker.
         style.addLayer(
-            SymbolLayer(layerId, sourceId).withProperties(
+            SymbolLayer(iconLayerId, sourceId).withProperties(
                 iconImage("shop_icon_${category.key}"),
-                iconSize(0.9f),
+                iconSize(0.72f),
                 iconAllowOverlap(true),
                 iconIgnorePlacement(true),
-                textField(Expression.get("name")),
+                iconAnchor("bottom")
+            )
+        )
+        style.addLayer(
+            SymbolLayer(labelLayerId, sourceId).withProperties(
+                textField("{name}"),
                 textSize(13f),
                 textColor("#18352A"),
                 textHaloColor("#FFFFFF"),
                 textHaloWidth(2f),
                 textAllowOverlap(true),
                 textIgnorePlacement(true),
-                textOffset(arrayOf(0f, 1.4f))
+                textAnchor("top"),
+                textOffset(arrayOf(0f, 0.25f))
             )
         )
     }
 }
-
 @Composable
 private fun ShopRow(shop: Shop, onClick: () -> Unit) {
     Card(
