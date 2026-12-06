@@ -79,6 +79,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.apnakarobar.data.BackupManager
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
+import com.apnakarobar.data.ShopCategories
 import com.apnakarobar.data.ShopTransaction
 import com.apnakarobar.data.Product
 import com.apnakarobar.data.OfflineMapDownloader
@@ -101,6 +102,10 @@ import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
 import org.maplibre.android.style.layers.PropertyFactory.textOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -856,7 +861,7 @@ private fun ApnaKarobarApp() {
         AddShopDialog(
             point = selectedPoint,
             onDismiss = { showAddDialog = false; pendingShopPoint = null },
-            onSave = { name, owner, phone, notes, point ->
+            onSave = { name, owner, phone, notes, point, categoryKey ->
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         database.insertShop(
@@ -866,7 +871,8 @@ private fun ApnaKarobarApp() {
                                 phone = phone,
                                 latitude = point.latitude,
                                 longitude = point.longitude,
-                                notes = notes
+                                notes = notes,
+                                categoryKey = categoryKey
                             )
                         )
                     }
@@ -1346,6 +1352,7 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     val features = shops.map {
         Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
             addStringProperty("name", it.displayName)
+            addStringProperty("icon", ShopCategories.find(it.categoryKey).icon)
         }
     }
     style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
@@ -1359,9 +1366,13 @@ private fun installShopLayers(style: Style, shops: List<Shop>) {
     )
     style.addLayer(
         SymbolLayer("shops-labels", "shops-source").withProperties(
-            textField("{name}"),
-            textSize(11f),
+            textField("{icon} {name}"),
+            textSize(12f),
             textColor("#18352A"),
+            textHaloColor("#FFFFFF"),
+            textHaloWidth(2f),
+            textAllowOverlap(true),
+            textIgnorePlacement(true),
             textOffset(arrayOf(0f, 1.4f))
         )
     )
@@ -1381,7 +1392,10 @@ private fun ShopRow(shop: Shop, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Store, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Text(ShopCategories.find(shop.categoryKey).icon, modifier = Modifier.padding(8.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
             Column(Modifier.weight(1f)) {
                 Text(shop.displayName, style = MaterialTheme.typography.titleSmall)
                 Text("%.5f, %.5f".format(shop.latitude, shop.longitude),
@@ -1398,12 +1412,14 @@ private fun ShopRow(shop: Shop, onClick: () -> Unit) {
 private fun AddShopDialog(
     point: LatLng,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, LatLng) -> Unit
+    onSave: (String, String, String, String, LatLng, String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var categoryKey by remember { mutableStateOf("kirana") }
+    val selectedCategory = ShopCategories.find(categoryKey)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1418,11 +1434,36 @@ private fun AddShopDialog(
                 OutlinedTextField(name, { name = it }, label = { Text("Shop name (optional)") }, singleLine = true)
                 OutlinedTextField(owner, { owner = it }, label = { Text("Owner name") }, singleLine = true)
                 OutlinedTextField(phone, { phone = it }, label = { Text("Phone number") }, singleLine = true)
+                Text("Business icon — 50 categories", style = MaterialTheme.typography.labelLarge)
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text("${selectedCategory.icon}  ${selectedCategory.title}",
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        style = MaterialTheme.typography.titleSmall)
+                }
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(190.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(ShopCategories.all.chunked(2), key = { it.first().key }) { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { category ->
+                                val selected = category.key == categoryKey
+                                if (selected) Button(
+                                    onClick = { categoryKey = category.key },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("${category.icon} ${category.title}", style = MaterialTheme.typography.labelSmall) }
+                                else OutlinedButton(
+                                    onClick = { categoryKey = category.key },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("${category.icon} ${category.title}", style = MaterialTheme.typography.labelSmall) }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
                 OutlinedTextField(notes, { notes = it }, label = { Text("Notes") })
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(name, owner, phone, notes, point) }) {
+            Button(onClick = { onSave(name, owner, phone, notes, point, categoryKey) }) {
                 Text("Save on this phone")
             }
         },
