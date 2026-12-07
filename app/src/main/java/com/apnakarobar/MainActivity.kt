@@ -1697,42 +1697,61 @@ private fun MapPanel(
         routeLoading = true
         directionStatus = "Road route load ho raha hai..."
         onRouteStatus(directionStatus)
-        val prefs = context.getSharedPreferences("apna_karobar_routes", android.content.Context.MODE_PRIVATE)
-        val cacheKey = "route_${destination.id}"
-        // Prefer the downloaded local road graph. This is the actual offline path;
-        // the online router is only a fallback when local road coverage is missing.
+        // Prefer the online road router when internet is available: it covers
+        // destinations far outside the downloaded offline graph. If it fails or
+        // there is no internet, immediately try the locally downloaded road graph.
         val routeResult = withContext(Dispatchers.IO) {
             runCatching {
-                val offlinePoints = OfflineRoadRouter.route(context, origin, LatLng(destination.latitude, destination.longitude))
+                val connectivity = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                val network = connectivity.activeNetwork
+                val capabilities = network?.let { connectivity.getNetworkCapabilities(it) }
+                val hasInternet = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                var onlineFailure: String? = null
+                if (hasInternet) {
+                    try {
+                        val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
+                        val connection = (url.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 5000
+                            readTimeout = 7000
+                            requestMethod = "GET"
+                        }
+                        try {
+                            require(connection.responseCode in 200..299) {
+                                "Online routing HTTP ${connection.responseCode}"
+                            }
+                            val body = connection.inputStream.bufferedReader().use { it.readText() }
+                            val root = JSONObject(body)
+                            require(root.optString("code") == "Ok") {
+                                root.optString("message", "Online road route nahi mila")
+                            }
+                            val coordinates = root.getJSONArray("routes").getJSONObject(0)
+                                .getJSONObject("geometry").getJSONArray("coordinates")
+                            val points = (0 until coordinates.length()).map { index ->
+                                val pair = coordinates.getJSONArray(index)
+                                LatLng(pair.getDouble(1), pair.getDouble(0))
+                            }
+                            require(points.size >= 2) { "Router ne valid road route nahi diya" }
+                            return@runCatching points to false
+                        } finally {
+                            connection.disconnect()
+                        }
+                    } catch (error: Exception) {
+                        onlineFailure = error.message ?: "Online route unavailable"
+                    }
+                }
+                val offlinePoints = OfflineRoadRouter.route(
+                    context, origin, LatLng(destination.latitude, destination.longitude)
+                )
                 if (offlinePoints != null) {
                     offlinePoints to true
                 } else {
-                    val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
-                    val connection = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 9000
-                        readTimeout = 12000
-                        requestMethod = "GET"
+                    val reason = if (!hasInternet) {
+                        "Offline route nahi mila. Manzil downloaded offline road area se bahar ho sakti hai; internet on karein ya us ilaqay ka road data download karein."
+                    } else {
+                        "Online route: ${onlineFailure ?: "unavailable"}. Downloaded offline road area mein bhi route nahi mila."
                     }
-                    try {
-                        require(connection.responseCode in 200..299) {
-                            "Offline road data mein route nahi mila aur online routing bhi available nahi (HTTP ${connection.responseCode})"
-                        }
-                        val body = connection.inputStream.bufferedReader().use { it.readText() }
-                        val root = JSONObject(body)
-                        require(root.optString("code") == "Ok") {
-                            root.optString("message", "Online road route nahi mila")
-                        }
-                        val coordinates = root.getJSONArray("routes").getJSONObject(0)
-                            .getJSONObject("geometry").getJSONArray("coordinates")
-                        val points = (0 until coordinates.length()).map { index ->
-                            val pair = coordinates.getJSONArray(index)
-                            LatLng(pair.getDouble(1), pair.getDouble(0))
-                        }
-                        require(points.size >= 2) { "Router ne valid road route nahi diya" }
-                        points to false
-                    } finally {
-                        connection.disconnect()
-                    }
+                    error(reason)
                 }
             }
         }
