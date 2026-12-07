@@ -1,4 +1,4 @@
-name: Android APK Build (No Emulator) # build-147-map-baseline
+name: Android APK Build (No Emulator)
 
 concurrency:
   group: android-apk-build-${{ github.ref }}
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  android-map-smoke:
+  android-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -25,13 +25,13 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build debug APK for emulator test
+      - name: Assemble debug APK (no emulator)
         run: gradle --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Upload verified APK
+      - name: Upload APK artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: apna-karobar-debug-build
+          name: apna-karobar-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
