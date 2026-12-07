@@ -294,6 +294,63 @@ private fun ApnaKarobarApp() {
         products = withContext(Dispatchers.IO) { database.getProducts() }
     }
 
+    fun requestShopDirections(shop: Shop) {
+        navigationActive = false
+        navigationCompleted = false
+        navigationRoutePoints = emptyList()
+        navigationDestination = shop
+        showShopDetails = false
+        showMap = true
+        activeScreen = "map"
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingDirectionShop = shop
+            locationMessage = "Direction ke liye location permission allow karein."
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+
+        // Do not make the Direction button wait up to 30 seconds for a new GPS fix.
+        // Reuse a reasonably recent/accurate satellite fix and refresh GPS in the
+        // background once the route request has been issued.
+        val cached = runCatching { getLastKnownLocation(context) }.getOrNull()
+        val fix = cached?.takeIf {
+            System.currentTimeMillis() - it.time in 0..300000 &&
+                (!it.hasAccuracy() || it.accuracy <= 150f)
+        } ?: currentLocation?.let {
+            Location(LocationManager.GPS_PROVIDER).apply {
+                latitude = it.latitude
+                longitude = it.longitude
+                accuracy = 100f
+                time = System.currentTimeMillis()
+            }
+        }
+        if (fix != null) {
+            pendingDirectionShop = null
+            currentLocation = LatLng(fix.latitude, fix.longitude)
+            mapRouteRequestId++
+            mapRouteRequest = shop to mapRouteRequestId
+            locationMessage = "GPS location mil gayi. Road directions load ho rahi hain..."
+            requestCurrentLocation(context, onLocation = { fresh ->
+                currentLocation = LatLng(fresh.latitude, fresh.longitude)
+            }, onError = { /* Existing route remains usable with the cached GPS fix. */ })
+        } else {
+            pendingDirectionShop = shop
+            locationMessage = "GPS location hasil ki ja rahi hai..."
+            requestCurrentLocation(context, onLocation = { location ->
+                currentLocation = LatLng(location.latitude, location.longitude)
+                mapRouteRequestId++
+                mapRouteRequest = shop to mapRouteRequestId
+                pendingDirectionShop = null
+                locationMessage = "GPS mil gaya. Road directions load ho rahi hain..."
+            }, onError = { message ->
+                pendingDirectionShop = null
+                locationMessage = message
+            })
+        }
+    }
+
     LaunchedEffect(Unit) {
         runCatching {
             withContext(Dispatchers.IO) { database.getShops() to database.getProducts() }
@@ -899,28 +956,7 @@ private fun ApnaKarobarApp() {
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(onClick = {
-                                                pendingDirectionShop = shop
-                                                navigationActive = false
-                                                navigationCompleted = false
-                                                navigationRoutePoints = emptyList()
-                                                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                                                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                                                if (!fine && !coarse) {
-                                                    locationMessage = "Direction ke liye location permission allow karein."
-                                                    locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                                                } else {
-                                                    locationMessage = "Fresh GPS location le kar route calculate ho raha hai..."
-                                                    requestCurrentLocation(context, onLocation = { location ->
-                                                        currentLocation = LatLng(location.latitude, location.longitude)
-                                                        mapRouteRequestId++
-                                                        mapRouteRequest = shop to mapRouteRequestId
-                                                        pendingDirectionShop = null
-                                                        locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
-                                                    }, onError = {
-                                                        pendingDirectionShop = null
-                                                        locationMessage = it
-                                                    })
-                                                }
+                                                requestShopDirections(shop)
                                             }, modifier = Modifier.weight(1f).height(34.dp),
                                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
                                                 Text("Direction", maxLines = 1, softWrap = false,
@@ -1126,32 +1162,8 @@ private fun ApnaKarobarApp() {
                 galleryPhotoLauncher.launch("image/*")
             },
             onDirections = {
-                val shop = selectedShop!!
-                pendingDirectionShop = shop
-                navigationActive = false
-                navigationCompleted = false
-                navigationRoutePoints = emptyList()
-                showShopDetails = false
-                showMap = true
-                activeScreen = "map"
-                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (!fine && !coarse) {
-                    locationMessage = "Direction ke liye location permission allow karein."
-                    locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                } else {
-                    locationMessage = "Fresh GPS location le kar route calculate ho raha hai..."
-                    requestCurrentLocation(context, onLocation = { location ->
-                        currentLocation = LatLng(location.latitude, location.longitude)
-                        mapRouteRequestId++
-                        mapRouteRequest = shop to mapRouteRequestId
-                        pendingDirectionShop = null
-                        locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
-                    }, onError = {
-                        pendingDirectionShop = null
-                        locationMessage = it
-                    })
-                }
+                selectedShop?.let(::requestShopDirections)
+                    ?: run { locationMessage = "Pehle dukandar select karein." }
             },
             onDelete = { deleteShopTarget = selectedShop; showShopDetails = false }
         )
