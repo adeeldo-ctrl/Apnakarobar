@@ -69,7 +69,7 @@ object OfflineRoadRouter {
             }
             data class Node(val id: Long, val lat: Double, val lon: Double)
             data class Edge(val to: Long, val cost: Double)
-            data class QueueItem(val id: Long, val cost: Double)
+            data class QueueItem(val id: Long, val cost: Double, val estimate: Double)
             val nodes = HashMap<Long, Node>()
             val adjacency = HashMap<Long, MutableList<Edge>>()
             val elements = root.getJSONArray("elements")
@@ -117,9 +117,11 @@ object OfflineRoadRouter {
             val goal = nearest(destination)
             val costs = HashMap<Long, Double>()
             val previous = HashMap<Long, Long>()
-            val queue = PriorityQueue<QueueItem>(compareBy { it.cost })
+            // A* uses straight-line distance as an admissible heuristic, so
+            // long offline routes explore far fewer irrelevant road nodes than Dijkstra.
+            val queue = PriorityQueue<QueueItem>(compareBy { it.estimate })
             costs[start.id] = 0.0
-            queue.add(QueueItem(start.id, 0.0))
+            queue.add(QueueItem(start.id, 0.0, distance(start, goal)))
             while (queue.isNotEmpty()) {
                 val current = queue.poll()
                 if (current.cost != costs[current.id]) continue
@@ -129,7 +131,8 @@ object OfflineRoadRouter {
                     if (nextCost < (costs[edge.to] ?: Double.POSITIVE_INFINITY)) {
                         costs[edge.to] = nextCost
                         previous[edge.to] = current.id
-                        queue.add(QueueItem(edge.to, nextCost))
+                        val nextNode = nodes[edge.to] ?: continue
+                        queue.add(QueueItem(edge.to, nextCost, nextCost + distance(nextNode, goal)))
                     }
                 }
             }
