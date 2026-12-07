@@ -147,8 +147,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-data class RouteOption(val points: List<LatLng>, val distanceMeters: Double, val durationSeconds: Double, val isOffline: Boolean = false)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -203,8 +201,6 @@ private fun ApnaKarobarApp() {
     var mapRouteRequestId by remember { mutableStateOf(0) }
     var pendingDirectionShop by remember { mutableStateOf<Shop?>(null) }
     var navigationRoutePoints by remember { mutableStateOf<List<LatLng>>(emptyList()) }
-    var availableRoutes by remember { mutableStateOf<List<RouteOption>>(emptyList()) }
-    var selectedRouteIndex by remember { mutableStateOf(0) }
     var navigationDestination by remember { mutableStateOf<Shop?>(null) }
     var navigationActive by remember { mutableStateOf(false) }
     var navigationCompleted by remember { mutableStateOf(false) }
@@ -681,13 +677,10 @@ private fun ApnaKarobarApp() {
                                 },
                                 focusedShop = focusedShop,
                                 routeRequest = mapRouteRequest,
-                                selectedRoutePoints = navigationRoutePoints,
                                 onRouteStatus = { locationMessage = it },
-                                onRoutesReady = { routes ->
-                                    availableRoutes = routes
-                                    selectedRouteIndex = 0
-                                    navigationRoutePoints = routes.firstOrNull()?.points.orEmpty()
-                                    navigationRouteOffline = routes.firstOrNull()?.isOffline ?: false
+                                onRouteReady = { points, isOffline ->
+                                    navigationRoutePoints = points
+                                    navigationRouteOffline = isOffline
                                     navigationDestination = mapRouteRequest?.first ?: navigationDestination
                                     navigationRouteIndex = 0
                                     navigationCompleted = false
@@ -828,24 +821,9 @@ private fun ApnaKarobarApp() {
                                                 navigationActive = false
                                                 navigationCompleted = false
                                                 navigationRoutePoints = emptyList()
-                                                availableRoutes = emptyList()
-                                                selectedRouteIndex = 0
                                                 navigationDestination = null
                                                 navigationRouteIndex = 0
                                             }) { Text("Close") }
-                                        }
-                                        if (!navigationActive && !navigationCompleted && availableRoutes.isNotEmpty()) {
-                                            Text("Available routes", style = MaterialTheme.typography.titleSmall)
-                                            availableRoutes.forEachIndexed { index, route ->
-                                                OutlinedButton(onClick = {
-                                                    selectedRouteIndex = index
-                                                    navigationRoutePoints = route.points
-                                                    navigationRouteOffline = route.isOffline
-                                                }, modifier = Modifier.fillMaxWidth()) {
-                                                    Text((if (selectedRouteIndex == index) "✓ Selected  " else "Select  ") +
-                                                        "Route ${index + 1} • ${NavigationEngine.formatDistance(route.distanceMeters)} • ${kotlin.math.ceil(route.durationSeconds / 60.0).toInt()} min")
-                                                }
-                                            }
                                         }
                                         if (navigationActive) {
                                             Text(navigationInstruction, style = MaterialTheme.typography.titleLarge)
@@ -1549,9 +1527,8 @@ private fun MapPanel(
     onShopTap: (Shop) -> Unit,
     focusedShop: Shop?,
     routeRequest: Pair<Shop, Int>?,
-    selectedRoutePoints: List<LatLng>,
     onRouteStatus: (String) -> Unit,
-    onRoutesReady: (List<RouteOption>) -> Unit,
+    onRouteReady: (List<LatLng>, Boolean) -> Unit,
     navigationActive: Boolean,
     navigationBearing: Double,
     darkMode: Boolean,
@@ -1688,17 +1665,19 @@ private fun MapPanel(
 
     LaunchedEffect(shops, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
-        val features = shops.filter {
-            it.latitude.isFinite() && it.longitude.isFinite() &&
-                it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
-        }.map { shop ->
-            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
-                addStringProperty("shopId", shop.id.toString())
-                addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+        ShopCategories.all.forEach { category ->
+            val features = shops.filter {
+                ShopCategories.find(it.categoryKey).key == category.key &&
+                    it.latitude.isFinite() && it.longitude.isFinite() &&
+                    it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+            }.map { shop ->
+                Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                    addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+                }
             }
+            (style.getSource("shops-source-${category.key}") as? GeoJsonSource)
+                ?.setGeoJson(FeatureCollection.fromFeatures(features))
         }
-        (style.getSource("shops-source") as? GeoJsonSource)
-            ?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     LaunchedEffect(darkMode) {
@@ -1716,15 +1695,7 @@ private fun MapPanel(
         }
     }
 
-    LaunchedEffect(selectedRoutePoints, loadedStyle) {
-        val style = loadedStyle ?: return@LaunchedEffect
-        val source = style.getSource("route-source") as? GeoJsonSource ?: return@LaunchedEffect
-        source.setGeoJson(if (selectedRoutePoints.size >= 2) Feature.fromGeometry(LineString.fromLngLats(selectedRoutePoints.map {
-            org.maplibre.geojson.Point.fromLngLat(it.longitude, it.latitude)
-        })) else null)
-    }
-
-    LaunchedEffect(routeRequest?.second, loadedStyle) {
+    LaunchedEffect(routeRequest?.second, currentLocation, loadedStyle) {
         val request = routeRequest ?: return@LaunchedEffect
         val destination = request.first
         val origin = currentLocation
@@ -1750,7 +1721,7 @@ private fun MapPanel(
                 var onlineFailure: String? = null
                 if (hasInternet) {
                     try {
-                        val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?alternatives=3&overview=full&geometries=geojson")
+                        val url = URL("https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson")
                         val connection = (url.openConnection() as HttpURLConnection).apply {
                             connectTimeout = 5000
                             readTimeout = 7000
@@ -1765,19 +1736,14 @@ private fun MapPanel(
                             require(root.optString("code") == "Ok") {
                                 root.optString("message", "Online road route nahi mila")
                             }
-                            val routeArray = root.getJSONArray("routes")
-                            val alternatives = (0 until routeArray.length()).mapNotNull { routeIndex ->
-                                val route = routeArray.getJSONObject(routeIndex)
-                                val coordinates = route.getJSONObject("geometry").getJSONArray("coordinates")
-                                val points = (0 until coordinates.length()).map { index ->
-                                    val pair = coordinates.getJSONArray(index)
-                                    LatLng(pair.getDouble(1), pair.getDouble(0))
-                                }
-                                if (points.size < 2) null else RouteOption(points,
-                                    route.optDouble("distance", 0.0), route.optDouble("duration", 0.0))
+                            val coordinates = root.getJSONArray("routes").getJSONObject(0)
+                                .getJSONObject("geometry").getJSONArray("coordinates")
+                            val points = (0 until coordinates.length()).map { index ->
+                                val pair = coordinates.getJSONArray(index)
+                                LatLng(pair.getDouble(1), pair.getDouble(0))
                             }
-                            require(alternatives.isNotEmpty()) { "Router ne valid road route nahi diya" }
-                            return@runCatching alternatives to false
+                            require(points.size >= 2) { "Router ne valid road route nahi diya" }
+                            return@runCatching points to false
                         } finally {
                             connection.disconnect()
                         }
@@ -1789,12 +1755,7 @@ private fun MapPanel(
                     context, origin, LatLng(destination.latitude, destination.longitude)
                 )
                 if (offlinePoints != null) {
-                    val distanceMeters = offlinePoints.zipWithNext().sumOf { (a, b) ->
-                        val result = FloatArray(1)
-                        android.location.Location.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude, result)
-                        result[0].toDouble()
-                    }
-                    listOf(RouteOption(offlinePoints, distanceMeters, distanceMeters / 8.33, true)) to true
+                    offlinePoints to true
                 } else {
                     val reason = if (!hasInternet) {
                         "Offline route nahi mila. Manzil downloaded offline road area se bahar ho sakti hai; internet on karein ya us ilaqay ka road data download karein."
@@ -1810,16 +1771,23 @@ private fun MapPanel(
             onRouteStatus(directionStatus)
         }.getOrNull()
         if (routeData != null) {
-            val routes = routeData.first
-            val primary = routes.first()
+            val routePoints = routeData.first
+            if (routeData.second) onRouteStatus("Offline road data se route calculate ho raha hai.")
+            val routeStyle = loadedStyle
+            val source = routeStyle?.getSource("route-source") as? GeoJsonSource
+            source?.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(routePoints.map {
+                org.maplibre.geojson.Point.fromLngLat(it.longitude, it.latitude)
+            })))
             mapView.getMapAsync { map ->
-                val midpoint = primary.points[primary.points.size / 2]
+                val midpoint = routePoints[routePoints.size / 2]
                 map.animateCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(midpoint, 14.5))
             }
-            directionStatus = if (routeData.second) "Offline road route ready hai."
-                else "${routes.size} online route option(s) ready hain."
+            directionStatus = if (routeData.second)
+                "Offline direction map par show ho rahi hai."
+            else
+                "Road direction map par show ho rahi hai."
             onRouteStatus(directionStatus)
-            onRoutesReady(routes)
+            onRouteReady(routePoints, routeData.second)
         }
         routeLoading = false
     }
@@ -1990,27 +1958,32 @@ private fun installMapStyleLayers(style: Style, shops: List<Shop>) {
 }
 
 private fun installShopLayers(style: Style, shops: List<Shop>) {
-    // Keep all saved shop markers in one GeoJSON source and one native layer.
-    // Creating a source/layer for every business category needlessly multiplies
-    // MapLibre renderer resources and can destabilize map startup on low-memory phones.
-    val features = shops.filter {
-        it.latitude.isFinite() && it.longitude.isFinite() &&
-            it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
-    }.map { shop ->
-        Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
-            addStringProperty("shopId", shop.id.toString())
-            addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+    // Every saved shop gets its own persistent red map dot at its stored GPS point.
+    // The map click handler resolves the tapped coordinate back to the matching
+    // Shop record and opens that shop's existing details dialog.
+    ShopCategories.all.forEach { category ->
+        val sourceId = "shops-source-${category.key}"
+        val layerId = "shops-dot-${category.key}"
+        val features = shops.filter {
+            ShopCategories.find(it.categoryKey).key == category.key &&
+                it.latitude.isFinite() && it.longitude.isFinite() &&
+                it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+        }.map { shop ->
+            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                addStringProperty("shopId", shop.id.toString())
+                addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
+            }
         }
-    }
-    style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
-    style.addLayer(
-        CircleLayer("shops-dot", "shops-source").withProperties(
-            circleColor("#E53935"),
-            circleRadius(5.5f),
-            circleStrokeColor("#FFFFFF"),
-            circleStrokeWidth(1.5f)
+        style.addSource(GeoJsonSource(sourceId, FeatureCollection.fromFeatures(features)))
+        style.addLayer(
+            CircleLayer(layerId, sourceId).withProperties(
+                circleColor("#E53935"),
+                circleRadius(5.5f),
+                circleStrokeColor("#FFFFFF"),
+                circleStrokeWidth(1.5f)
+            )
         )
-    )
+    }
 }
 @Composable
 private fun ShopRow(shop: Shop, onClick: () -> Unit) {
