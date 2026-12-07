@@ -1723,7 +1723,7 @@ private fun MapPanel(
         val source = style.getSource("route-source") as? GeoJsonSource ?: return@LaunchedEffect
         source.setGeoJson(if (selectedRoutePoints.size >= 2) Feature.fromGeometry(LineString.fromLngLats(selectedRoutePoints.map {
             org.maplibre.geojson.Point.fromLngLat(it.longitude, it.latitude)
-        })) else FeatureCollection.fromFeatures(emptyList<Feature>()))
+        })) else null)
     }
 
     LaunchedEffect(routeRequest?.second, loadedStyle) {
