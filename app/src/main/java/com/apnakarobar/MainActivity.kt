@@ -832,7 +832,7 @@ private fun ApnaKarobarApp() {
                                                 navigationRouteIndex = 0
                                             }) { Text("Close") }
                                         }
-                                        if (!navigationActive && !navigationCompleted && availableRoutes.size > 1) {
+                                        if (!navigationActive && !navigationCompleted && availableRoutes.isNotEmpty()) {
                                             Text("Available routes", style = MaterialTheme.typography.titleSmall)
                                             availableRoutes.forEachIndexed { index, route ->
                                                 OutlinedButton(onClick = {
