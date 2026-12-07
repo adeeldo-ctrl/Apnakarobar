@@ -2074,9 +2074,20 @@ private fun requestCurrentLocation(
     onError: (String) -> Unit
 ) {
     val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
-    val providers = manager.getProviders(true).filter { provider ->
-        provider == LocationManager.GPS_PROVIDER || provider == LocationManager.NETWORK_PROVIDER
+    // A recent satellite fix is already a valid offline GPS location; reuse it
+    // instead of making the user wait for another full cold-start fix.
+    val cachedGps = runCatching {
+        manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+    }.getOrNull()
+    if (cachedGps != null &&
+        System.currentTimeMillis() - cachedGps.time in 0..30000 &&
+        (!cachedGps.hasAccuracy() || cachedGps.accuracy <= 100f)
+    ) {
+        onLocation(cachedGps)
+        return
     }
+    val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        .filter { provider -> runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false) }
     if (providers.isEmpty()) {
         onError("GPS band hai. Phone Settings mein Location/GPS on karein.")
         return
@@ -2100,7 +2111,7 @@ private fun requestCurrentLocation(
             onLocation(location)
         }
     }
-    mainHandler.postDelayed(timeout, 60000L)
+    mainHandler.postDelayed(timeout, 30000L)
     var requested = false
     providers.forEach { provider ->
         runCatching {
