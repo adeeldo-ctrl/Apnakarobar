@@ -1688,19 +1688,17 @@ private fun MapPanel(
 
     LaunchedEffect(shops, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
-        ShopCategories.all.forEach { category ->
-            val features = shops.filter {
-                ShopCategories.find(it.categoryKey).key == category.key &&
-                    it.latitude.isFinite() && it.longitude.isFinite() &&
-                    it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
-            }.map { shop ->
-                Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
-                    addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
-                }
+        val features = shops.filter {
+            it.latitude.isFinite() && it.longitude.isFinite() &&
+                it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+        }.map { shop ->
+            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+                addStringProperty("shopId", shop.id.toString())
+                addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
             }
-            (style.getSource("shops-source-${category.key}") as? GeoJsonSource)
-                ?.setGeoJson(FeatureCollection.fromFeatures(features))
         }
+        (style.getSource("shops-source") as? GeoJsonSource)
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
     LaunchedEffect(darkMode) {
@@ -1992,32 +1990,27 @@ private fun installMapStyleLayers(style: Style, shops: List<Shop>) {
 }
 
 private fun installShopLayers(style: Style, shops: List<Shop>) {
-    // Every saved shop gets its own persistent red map dot at its stored GPS point.
-    // The map click handler resolves the tapped coordinate back to the matching
-    // Shop record and opens that shop's existing details dialog.
-    ShopCategories.all.forEach { category ->
-        val sourceId = "shops-source-${category.key}"
-        val layerId = "shops-dot-${category.key}"
-        val features = shops.filter {
-            ShopCategories.find(it.categoryKey).key == category.key &&
-                it.latitude.isFinite() && it.longitude.isFinite() &&
-                it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
-        }.map { shop ->
-            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
-                addStringProperty("shopId", shop.id.toString())
-                addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
-            }
+    // Keep all saved shop markers in one GeoJSON source and one native layer.
+    // Creating a source/layer for every business category needlessly multiplies
+    // MapLibre renderer resources and can destabilize map startup on low-memory phones.
+    val features = shops.filter {
+        it.latitude.isFinite() && it.longitude.isFinite() &&
+            it.latitude in -90.0..90.0 && it.longitude in -180.0..180.0
+    }.map { shop ->
+        Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+            addStringProperty("shopId", shop.id.toString())
+            addStringProperty("name", shop.displayName.ifBlank { "Dukandar" })
         }
-        style.addSource(GeoJsonSource(sourceId, FeatureCollection.fromFeatures(features)))
-        style.addLayer(
-            CircleLayer(layerId, sourceId).withProperties(
-                circleColor("#E53935"),
-                circleRadius(5.5f),
-                circleStrokeColor("#FFFFFF"),
-                circleStrokeWidth(1.5f)
-            )
-        )
     }
+    style.addSource(GeoJsonSource("shops-source", FeatureCollection.fromFeatures(features)))
+    style.addLayer(
+        CircleLayer("shops-dot", "shops-source").withProperties(
+            circleColor("#E53935"),
+            circleRadius(5.5f),
+            circleStrokeColor("#FFFFFF"),
+            circleStrokeWidth(1.5f)
+        )
+    )
 }
 @Composable
 private fun ShopRow(shop: Shop, onClick: () -> Unit) {
