@@ -294,6 +294,21 @@ private fun ApnaKarobarApp() {
         products = withContext(Dispatchers.IO) { database.getProducts() }
     }
 
+    suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
+        val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
+        val destination = File(directory, "shop_$shopId.jpg")
+        withContext(Dispatchers.IO) { destination.writeBytes(bytes) }
+        withContext(Dispatchers.IO) {
+            val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
+            database.updateShop(shop.copy(photoPath = destination.absolutePath))
+        }
+        refreshShops()
+        selectedShop = shops.firstOrNull { it.id == shopId }
+        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
+        showShopDetails = true
+        photoStatus = "Shop photo phone mein save ho gayi"
+    }
+
     val cameraPhotoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
@@ -464,20 +479,7 @@ private fun ApnaKarobarApp() {
         }
     }
 
-    suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
-        val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
-        val destination = File(directory, "shop_$shopId.jpg")
-        withContext(Dispatchers.IO) { destination.writeBytes(bytes) }
-        withContext(Dispatchers.IO) {
-            val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
-            database.updateShop(shop.copy(photoPath = destination.absolutePath))
-        }
-        refreshShops()
-        selectedShop = shops.firstOrNull { it.id == shopId }
-        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
-        showShopDetails = true
-        photoStatus = "Shop photo phone mein save ho gayi"
-    }
+
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(
         primary = Color(0xFF75D6AA),
         secondary = Color(0xFF8CC7F0),
