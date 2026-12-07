@@ -147,6 +147,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
+data class ShopRouteRequest(val shop: Shop, val origin: LatLng, val id: Int)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -197,7 +199,7 @@ private fun ApnaKarobarApp() {
     var mapRefreshTrigger by remember { mutableStateOf(0) }
     var deleteShopTarget by remember { mutableStateOf<Shop?>(null) }
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
-    var mapRouteRequest by remember { mutableStateOf<Pair<Shop, Int>?>(null) }
+    var mapRouteRequest by remember { mutableStateOf<ShopRouteRequest?>(null) }
     var mapRouteRequestId by remember { mutableStateOf(0) }
     var pendingDirectionShop by remember { mutableStateOf<Shop?>(null) }
     var navigationRoutePoints by remember { mutableStateOf<List<LatLng>>(emptyList()) }
@@ -264,7 +266,7 @@ private fun ApnaKarobarApp() {
                             lastNavigationRerouteAt = SystemClock.elapsedRealtime()
                             navigationInstruction = "Route se hat gaye hain, naya route ban raha hai"
                             mapRouteRequestId++
-                            mapRouteRequest = destination to mapRouteRequestId
+                            mapRouteRequest = ShopRouteRequest(destination, point, mapRouteRequestId)
                         }
                     }
                 }
@@ -393,7 +395,7 @@ private fun ApnaKarobarApp() {
                 locationMessage = "Current GPS location mil gayi"
                 pendingDirectionShop?.let { shop ->
                     mapRouteRequestId++
-                    mapRouteRequest = shop to mapRouteRequestId
+                    mapRouteRequest = ShopRouteRequest(shop, LatLng(location.latitude, location.longitude), mapRouteRequestId)
                     pendingDirectionShop = null
                     locationMessage = "Fresh GPS location se direction calculate ho rahi hai..."
                 }
@@ -681,7 +683,7 @@ private fun ApnaKarobarApp() {
                                 onRouteReady = { points, isOffline ->
                                     navigationRoutePoints = points
                                     navigationRouteOffline = isOffline
-                                    navigationDestination = mapRouteRequest?.first ?: navigationDestination
+                                    navigationDestination = mapRouteRequest?.shop ?: navigationDestination
                                     navigationRouteIndex = 0
                                     navigationCompleted = false
                                     navigationInstruction = "Route tayyar hai"
@@ -1526,7 +1528,7 @@ private fun MapPanel(
     onMapLongPress: (LatLng) -> Unit,
     onShopTap: (Shop) -> Unit,
     focusedShop: Shop?,
-    routeRequest: Pair<Shop, Int>?,
+    routeRequest: ShopRouteRequest?,
     onRouteStatus: (String) -> Unit,
     onRouteReady: (List<LatLng>, Boolean) -> Unit,
     navigationActive: Boolean,
@@ -1695,10 +1697,10 @@ private fun MapPanel(
         }
     }
 
-    LaunchedEffect(routeRequest?.second, currentLocation, loadedStyle) {
+    LaunchedEffect(routeRequest?.id, loadedStyle) {
         val request = routeRequest ?: return@LaunchedEffect
-        val destination = request.first
-        val origin = currentLocation
+        val destination = request.shop
+        val origin = request.origin
         val style = loadedStyle
         if (origin == null) {
             onRouteStatus("Direction ke liye GPS location chahiye. Location permission allow karke GPS on karein.")
