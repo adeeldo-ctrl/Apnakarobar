@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -197,6 +199,7 @@ private fun ApnaKarobarApp() {
     var focusedShop by remember { mutableStateOf<Shop?>(null) }
     var mapRouteRequest by remember { mutableStateOf<Pair<Shop, Int>?>(null) }
     var mapRouteRequestId by remember { mutableStateOf(0) }
+    var pendingDirectionShop by remember { mutableStateOf<Shop?>(null) }
     var navigationRoutePoints by remember { mutableStateOf<List<LatLng>>(emptyList()) }
     var navigationDestination by remember { mutableStateOf<Shop?>(null) }
     var navigationActive by remember { mutableStateOf(false) }
@@ -399,6 +402,12 @@ private fun ApnaKarobarApp() {
                 selectedPoint = LatLng(location.latitude, location.longitude)
                 currentLocation = LatLng(location.latitude, location.longitude)
                 locationMessage = "Current GPS location mil gayi"
+                pendingDirectionShop?.let { shop ->
+                    mapRouteRequestId++
+                    mapRouteRequest = shop to mapRouteRequestId
+                    pendingDirectionShop = null
+                    locationMessage = "Fresh GPS location se direction calculate ho rahi hai..."
+                }
                 if (pendingNavigationStart) {
                     pendingNavigationStart = false
                     navigationActive = true
@@ -406,6 +415,7 @@ private fun ApnaKarobarApp() {
                 }
             }, onError = { message ->
                 pendingNavigationStart = false
+                pendingDirectionShop = null
                 locationMessage = message
             })
         } else {
@@ -889,19 +899,27 @@ private fun ApnaKarobarApp() {
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             OutlinedButton(onClick = {
-                                                mapRouteRequestId++
-                                                mapRouteRequest = shop to mapRouteRequestId
+                                                pendingDirectionShop = shop
+                                                navigationActive = false
+                                                navigationCompleted = false
+                                                navigationRoutePoints = emptyList()
                                                 val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                                 val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                                 if (!fine && !coarse) {
                                                     locationMessage = "Direction ke liye location permission allow karein."
                                                     locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                                                 } else {
-                                                    locationMessage = "GPS se current location mil rahi hai..."
+                                                    locationMessage = "Fresh GPS location le kar route calculate ho raha hai..."
                                                     requestCurrentLocation(context, onLocation = { location ->
                                                         currentLocation = LatLng(location.latitude, location.longitude)
+                                                        mapRouteRequestId++
+                                                        mapRouteRequest = shop to mapRouteRequestId
+                                                        pendingDirectionShop = null
                                                         locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
-                                                    }, onError = { locationMessage = it })
+                                                    }, onError = {
+                                                        pendingDirectionShop = null
+                                                        locationMessage = it
+                                                    })
                                                 }
                                             }, modifier = Modifier.weight(1f).height(34.dp),
                                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
@@ -1109,8 +1127,10 @@ private fun ApnaKarobarApp() {
             },
             onDirections = {
                 val shop = selectedShop!!
-                mapRouteRequestId++
-                mapRouteRequest = shop to mapRouteRequestId
+                pendingDirectionShop = shop
+                navigationActive = false
+                navigationCompleted = false
+                navigationRoutePoints = emptyList()
                 showShopDetails = false
                 showMap = true
                 activeScreen = "map"
@@ -1120,11 +1140,17 @@ private fun ApnaKarobarApp() {
                     locationMessage = "Direction ke liye location permission allow karein."
                     locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 } else {
-                    locationMessage = "GPS se current location mil rahi hai..."
+                    locationMessage = "Fresh GPS location le kar route calculate ho raha hai..."
                     requestCurrentLocation(context, onLocation = { location ->
                         currentLocation = LatLng(location.latitude, location.longitude)
+                        mapRouteRequestId++
+                        mapRouteRequest = shop to mapRouteRequestId
+                        pendingDirectionShop = null
                         locationMessage = "GPS mil gaya. Road direction calculate ho rahi hai..."
-                    }, onError = { locationMessage = it })
+                    }, onError = {
+                        pendingDirectionShop = null
+                        locationMessage = it
+                    })
                 }
             },
             onDelete = { deleteShopTarget = selectedShop; showShopDetails = false }
