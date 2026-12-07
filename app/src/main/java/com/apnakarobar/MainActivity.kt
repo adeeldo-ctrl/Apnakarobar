@@ -294,86 +294,6 @@ private fun ApnaKarobarApp() {
         products = withContext(Dispatchers.IO) { database.getProducts() }
     }
 
-    fun requestShopDirections(shop: Shop) {
-        navigationActive = false
-        navigationCompleted = false
-        navigationRoutePoints = emptyList()
-        navigationDestination = shop
-        showShopDetails = false
-        showMap = true
-        activeScreen = "map"
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!fine && !coarse) {
-            pendingDirectionShop = shop
-            locationMessage = "Direction ke liye location permission allow karein."
-            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            return
-        }
-
-        // Do not make the Direction button wait up to 30 seconds for a new GPS fix.
-        // Reuse a reasonably recent/accurate satellite fix and refresh GPS in the
-        // background once the route request has been issued.
-        val cached = runCatching { getLastKnownLocation(context) }.getOrNull()
-        val fix = cached?.takeIf {
-            System.currentTimeMillis() - it.time in 0..300000 &&
-                (!it.hasAccuracy() || it.accuracy <= 150f)
-        } ?: currentLocation?.let {
-            Location(LocationManager.GPS_PROVIDER).apply {
-                latitude = it.latitude
-                longitude = it.longitude
-                accuracy = 100f
-                time = System.currentTimeMillis()
-            }
-        }
-        if (fix != null) {
-            pendingDirectionShop = null
-            currentLocation = LatLng(fix.latitude, fix.longitude)
-            mapRouteRequestId++
-            mapRouteRequest = shop to mapRouteRequestId
-            locationMessage = "GPS location mil gayi. Road directions load ho rahi hain..."
-        } else {
-            pendingDirectionShop = shop
-            locationMessage = "GPS location hasil ki ja rahi hai..."
-            requestCurrentLocation(context, onLocation = { location ->
-                currentLocation = LatLng(location.latitude, location.longitude)
-                mapRouteRequestId++
-                mapRouteRequest = shop to mapRouteRequestId
-                pendingDirectionShop = null
-                locationMessage = "GPS mil gaya. Road directions load ho rahi hain..."
-            }, onError = { message ->
-                pendingDirectionShop = null
-                locationMessage = message
-            })
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        runCatching {
-            withContext(Dispatchers.IO) { database.getShops() to database.getProducts() }
-        }.onSuccess { (loadedShops, loadedProducts) ->
-            shops = loadedShops
-            products = loadedProducts
-        }.onFailure { error ->
-            locationMessage = "Data load error: ${error.message ?: error.javaClass.simpleName}"
-        }
-    }
-
-    suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
-        val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
-        val destination = File(directory, "shop_$shopId.jpg")
-        withContext(Dispatchers.IO) { destination.writeBytes(bytes) }
-        withContext(Dispatchers.IO) {
-            val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
-            database.updateShop(shop.copy(photoPath = destination.absolutePath))
-        }
-        refreshShops()
-        selectedShop = shops.firstOrNull { it.id == shopId }
-        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
-        showShopDetails = true
-        photoStatus = "Shop photo phone mein save ho gayi"
-    }
-
     val cameraPhotoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
@@ -478,6 +398,86 @@ private fun ApnaKarobarApp() {
         }
     }
 
+
+    fun requestShopDirections(shop: Shop) {
+        navigationActive = false
+        navigationCompleted = false
+        navigationRoutePoints = emptyList()
+        navigationDestination = shop
+        showShopDetails = false
+        showMap = true
+        activeScreen = "map"
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingDirectionShop = shop
+            locationMessage = "Direction ke liye location permission allow karein."
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+
+        // Do not make the Direction button wait up to 30 seconds for a new GPS fix.
+        // Reuse a reasonably recent/accurate satellite fix and refresh GPS in the
+        // background once the route request has been issued.
+        val cached = runCatching { getLastKnownLocation(context) }.getOrNull()
+        val fix = cached?.takeIf {
+            System.currentTimeMillis() - it.time in 0..300000 &&
+                (!it.hasAccuracy() || it.accuracy <= 150f)
+        } ?: currentLocation?.let {
+            Location(LocationManager.GPS_PROVIDER).apply {
+                latitude = it.latitude
+                longitude = it.longitude
+                accuracy = 100f
+                time = System.currentTimeMillis()
+            }
+        }
+        if (fix != null) {
+            pendingDirectionShop = null
+            currentLocation = LatLng(fix.latitude, fix.longitude)
+            mapRouteRequestId++
+            mapRouteRequest = shop to mapRouteRequestId
+            locationMessage = "GPS location mil gayi. Road directions load ho rahi hain..."
+        } else {
+            pendingDirectionShop = shop
+            locationMessage = "GPS location hasil ki ja rahi hai..."
+            requestCurrentLocation(context, onLocation = { location ->
+                currentLocation = LatLng(location.latitude, location.longitude)
+                mapRouteRequestId++
+                mapRouteRequest = shop to mapRouteRequestId
+                pendingDirectionShop = null
+                locationMessage = "GPS mil gaya. Road directions load ho rahi hain..."
+            }, onError = { message ->
+                pendingDirectionShop = null
+                locationMessage = message
+            })
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            withContext(Dispatchers.IO) { database.getShops() to database.getProducts() }
+        }.onSuccess { (loadedShops, loadedProducts) ->
+            shops = loadedShops
+            products = loadedProducts
+        }.onFailure { error ->
+            locationMessage = "Data load error: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
+    suspend fun persistPhoto(shopId: Long, bytes: ByteArray) {
+        val directory = File(context.filesDir, "shop_photos").apply { mkdirs() }
+        val destination = File(directory, "shop_$shopId.jpg")
+        withContext(Dispatchers.IO) { destination.writeBytes(bytes) }
+        withContext(Dispatchers.IO) {
+            val shop = database.getShops().firstOrNull { it.id == shopId } ?: error("Shop nahi mili")
+            database.updateShop(shop.copy(photoPath = destination.absolutePath))
+        }
+        refreshShops()
+        selectedShop = shops.firstOrNull { it.id == shopId }
+        selectedTransactions = withContext(Dispatchers.IO) { database.getTransactions(shopId) }
+        showShopDetails = true
+        photoStatus = "Shop photo phone mein save ho gayi"
+    }
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(
         primary = Color(0xFF75D6AA),
         secondary = Color(0xFF8CC7F0),
