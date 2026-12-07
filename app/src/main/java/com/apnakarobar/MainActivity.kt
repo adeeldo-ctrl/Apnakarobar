@@ -843,7 +843,7 @@ private fun ApnaKarobarApp() {
                                                     navigationRouteOffline = route.isOffline
                                                 }, modifier = Modifier.fillMaxWidth()) {
                                                     Text((if (selectedRouteIndex == index) "✓ Selected  " else "Select  ") +
-                                                        "Route ${index + 1} • ${NavigationEngine.formatDistance(route.distanceMeters)} • ${ceil(route.durationSeconds / 60.0).toInt()} min")
+                                                        "Route ${index + 1} • ${NavigationEngine.formatDistance(route.distanceMeters)} • ${kotlin.math.ceil(route.durationSeconds / 60.0).toInt()} min")
                                                 }
                                             }
                                         }
