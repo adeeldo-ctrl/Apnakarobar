@@ -452,7 +452,7 @@ private fun ApnaKarobarApp() {
             pendingDirectionShop = null
             currentLocation = LatLng(fix.latitude, fix.longitude)
             mapRouteRequestId++
-            mapRouteRequest = shop to mapRouteRequestId
+            mapRouteRequest = ShopRouteRequest(shop, LatLng(fix.latitude, fix.longitude), mapRouteRequestId)
             locationMessage = "GPS location mil gayi. Road directions load ho rahi hain..."
         } else {
             pendingDirectionShop = shop
@@ -460,7 +460,7 @@ private fun ApnaKarobarApp() {
             requestCurrentLocation(context, onLocation = { location ->
                 currentLocation = LatLng(location.latitude, location.longitude)
                 mapRouteRequestId++
-                mapRouteRequest = shop to mapRouteRequestId
+                mapRouteRequest = ShopRouteRequest(shop, LatLng(location.latitude, location.longitude), mapRouteRequestId)
                 pendingDirectionShop = null
                 locationMessage = "GPS mil gaya. Road directions load ho rahi hain..."
             }, onError = { message ->
