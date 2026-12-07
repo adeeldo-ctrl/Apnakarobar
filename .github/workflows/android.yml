@@ -85,7 +85,20 @@ jobs:
             }
 
             # Verify close/reopen lifecycle, the path most likely to expose MapView teardown bugs.
-            adb shell input keyevent 4
+            adb shell uiautomator dump /sdcard/map-before-close.xml >/dev/null
+            adb pull /sdcard/map-before-close.xml test-results/map-before-close.xml
+            python3 - <<'PY'
+            import re
+            from pathlib import Path
+            xml = Path("test-results/map-before-close.xml").read_text()
+            match = re.search(r'<node[^>]*text="Close"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+            if not match:
+                raise SystemExit("Map screen Close button was not found")
+            x1, y1, x2, y2 = map(int, match.groups())
+            Path("test-results/close-tap.txt").write_text(f"{(x1+x2)//2},{(y1+y2)//2}")
+            PY
+            IFS=, read -r CLOSE_X CLOSE_Y < test-results/close-tap.txt
+            adb shell input tap "$CLOSE_X" "$CLOSE_Y"
             sleep 3
             adb shell uiautomator dump /sdcard/home-again.xml >/dev/null
             adb pull /sdcard/home-again.xml test-results/home-again.xml
