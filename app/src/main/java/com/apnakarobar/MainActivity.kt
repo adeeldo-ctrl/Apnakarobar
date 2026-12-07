@@ -332,9 +332,6 @@ private fun ApnaKarobarApp() {
             mapRouteRequestId++
             mapRouteRequest = shop to mapRouteRequestId
             locationMessage = "GPS location mil gayi. Road directions load ho rahi hain..."
-            requestCurrentLocation(context, onLocation = { fresh ->
-                currentLocation = LatLng(fresh.latitude, fresh.longitude)
-            }, onError = { /* Existing route remains usable with the cached GPS fix. */ })
         } else {
             pendingDirectionShop = shop
             locationMessage = "GPS location hasil ki ja rahi hai..."
