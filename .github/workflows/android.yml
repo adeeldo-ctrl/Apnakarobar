@@ -56,7 +56,7 @@ jobs:
             import re
             from pathlib import Path
             xml = Path("test-results/home.xml").read_text()
-            match = re.search(r'<node[^>]*text="Open Map"[^>]*bounds="\[(\\d+),(\\d+)\]\[(\\d+),(\\d+)\]"', xml)
+            match = re.search(r'<node[^>]*text="Open Map"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
             if not match:
                 raise SystemExit("Open Map button was not found in the rendered UI")
             x1, y1, x2, y2 = map(int, match.groups())
@@ -93,7 +93,7 @@ jobs:
             import re
             from pathlib import Path
             xml = Path("test-results/home-again.xml").read_text()
-            match = re.search(r'<node[^>]*text="Open Map"[^>]*bounds="\[(\\d+),(\\d+)\]\[(\\d+),(\\d+)\]"', xml)
+            match = re.search(r'<node[^>]*text="Open Map"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
             if not match:
                 raise SystemExit("Open Map button not available after closing map")
             x1, y1, x2, y2 = map(int, match.groups())
