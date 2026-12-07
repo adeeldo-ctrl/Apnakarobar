@@ -828,6 +828,8 @@ private fun ApnaKarobarApp() {
                                                 navigationActive = false
                                                 navigationCompleted = false
                                                 navigationRoutePoints = emptyList()
+                                                availableRoutes = emptyList()
+                                                selectedRouteIndex = 0
                                                 navigationDestination = null
                                                 navigationRouteIndex = 0
                                             }) { Text("Close") }
@@ -1724,7 +1726,7 @@ private fun MapPanel(
         })) else FeatureCollection.fromFeatures(emptyList<Feature>()))
     }
 
-    LaunchedEffect(routeRequest?.second, currentLocation, loadedStyle) {
+    LaunchedEffect(routeRequest?.second, loadedStyle) {
         val request = routeRequest ?: return@LaunchedEffect
         val destination = request.first
         val origin = currentLocation
