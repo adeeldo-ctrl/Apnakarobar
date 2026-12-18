@@ -22,6 +22,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.uimanager.ViewManager
+import java.util.concurrent.Executors
 
 /**
  * Typed JS boundary over the existing on-device SQLite database.
@@ -40,6 +41,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     companion object {
         private const val REQUEST_CREATE_BACKUP = 9411
         private const val REQUEST_RESTORE_BACKUP = 9412
+        private val backupExecutor = Executors.newSingleThreadExecutor()
     }
 
     private val database by lazy { ShopDatabase(appContext.applicationContext) }
@@ -194,7 +196,14 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
             pendingBackupPromise = promise
             pendingBackupPassword = password.toCharArray()
             pendingBackupIsRestore = restore
-            activity.startActivityForResult(intent, if (restore) REQUEST_RESTORE_BACKUP else REQUEST_CREATE_BACKUP)
+            activity.runOnUiThread {
+                try {
+                    activity.startActivityForResult(intent, if (restore) REQUEST_RESTORE_BACKUP else REQUEST_CREATE_BACKUP)
+                } catch (error: Exception) {
+                    clearPendingBackup()
+                    promise.reject("BACKUP_PICKER_FAILED", error.message, error)
+                }
+            }
         } catch (error: Exception) {
             clearPendingBackup()
             promise.reject("BACKUP_PICKER_FAILED", error.message, error)
@@ -206,20 +215,27 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
         val promise = pendingBackupPromise ?: return
         val password = pendingBackupPassword
         val restore = pendingBackupIsRestore
-        try {
-            if (resultCode != Activity.RESULT_OK || data?.data == null) {
-                promise.reject("BACKUP_CANCELLED", "File selection cancel kar di gayi.")
-                return
-            }
-            checkNotNull(password) { "Backup password unavailable." }
-            val uri = data.data!!
-            if (restore) BackupManager.restore(appContext, database, uri, password)
-            else BackupManager.export(appContext, database, uri, password)
-            promise.resolve(null)
-        } catch (error: Exception) {
-            promise.reject(if (restore) "BACKUP_RESTORE_FAILED" else "BACKUP_EXPORT_FAILED", error.message, error)
-        } finally {
+        if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            promise.reject("BACKUP_CANCELLED", "File selection cancel kar di gayi.")
             clearPendingBackup()
+            return
+        }
+        val uri = data.data!!
+        if (password == null) {
+            promise.reject("BACKUP_FAILED", "Backup password unavailable.")
+            clearPendingBackup()
+            return
+        }
+        backupExecutor.execute {
+            try {
+                if (restore) BackupManager.restore(appContext, database, uri, password)
+                else BackupManager.export(appContext, database, uri, password)
+                promise.resolve(null)
+            } catch (error: Exception) {
+                promise.reject(if (restore) "BACKUP_RESTORE_FAILED" else "BACKUP_EXPORT_FAILED", error.message, error)
+            } finally {
+                clearPendingBackup()
+            }
         }
     }
 
