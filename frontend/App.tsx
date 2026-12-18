@@ -93,6 +93,7 @@ export default function App() {
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [productModalVisible, setProductModalVisible] = useState(false);
   const [stockModalVisible, setStockModalVisible] = useState(false);
+  const [stockSaving, setStockSaving] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [productSaving, setProductSaving] = useState(false);
   const [productDraft, setProductDraft] = useState({name: '', sku: '', unit: 'pcs', purchasePrice: '0', salePrice: '0', stockQuantity: '0', lowStockLevel: '5'});
@@ -260,11 +261,20 @@ export default function App() {
     setSelectedProduct(product); setStockDraft({quantity: '1', type, note: ''}); setStockModalVisible(true);
   };
   const applyStockAdjustment = async () => {
+    if (stockSaving) return;
     const quantity = Number(stockDraft.quantity);
     if (!selectedProduct || !Number.isFinite(quantity) || quantity <= 0) { Alert.alert('Quantity invalid', 'Quantity zero se zyada honi chahiye.'); return; }
     if (stockDraft.type === 'OUT' && quantity > selectedProduct.stockQuantity) { Alert.alert('Stock kam hai', 'Available stock se zyada quantity issue nahi kar sakte.'); return; }
-    try { await businessStore.adjustStock(selectedProduct.id, quantity, stockDraft.type, stockDraft.note.trim()); setStockModalVisible(false); await loadProducts(); }
-    catch (error) { Alert.alert('Stock update nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
+    setStockSaving(true);
+    try {
+      await businessStore.adjustStock(selectedProduct.id, quantity, stockDraft.type, stockDraft.note.trim());
+      setStockModalVisible(false);
+      await loadProducts();
+    } catch (error) {
+      Alert.alert('Stock update nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.');
+    } finally {
+      setStockSaving(false);
+    }
   };
 
   const startBackup = (mode: 'export' | 'restore') => {
@@ -489,7 +499,7 @@ export default function App() {
             <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{stockDraft.type === 'IN' ? 'Add stock' : 'Issue stock'}</Text><Text style={styles.sheetSub}>{selectedProduct?.name} · Available {selectedProduct?.stockQuantity ?? 0} {selectedProduct?.unit}</Text></View><Pressable onPress={() => setStockModalVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
             <Field label="Quantity *" value={stockDraft.quantity} keyboardType="decimal-pad" onChangeText={quantity => setStockDraft({...stockDraft, quantity})}/>
             <Field label="Note (optional)" value={stockDraft.note} onChangeText={note => setStockDraft({...stockDraft, note})}/>
-            <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setStockModalVisible(false)}/><View style={{flex: 1}}/><ActionButton label={stockDraft.type === 'IN' ? 'Confirm stock in' : 'Confirm stock out'} onPress={applyStockAdjustment}/></View>
+            <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setStockModalVisible(false)}/><View style={{flex: 1}}/><ActionButton label={stockSaving ? 'Updating…' : stockDraft.type === 'IN' ? 'Confirm stock in' : 'Confirm stock out'} onPress={applyStockAdjustment} icon={stockSaving ? <ActivityIndicator size="small" color="#FFFFFF"/> : undefined}/></View>
           </View>
         </View>
       </Modal>
