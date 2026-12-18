@@ -140,6 +140,20 @@ class ShopDatabase(context: Context) :
         writableDatabase.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
     }
 
+    /** Deletes a shop and its ledger rows together to avoid orphaned transactions. */
+    fun deleteShop(shopId: Long) {
+        require(shopId > 0) { "Shop ID invalid hai." }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("transactions", "shop_id = ?", arrayOf(shopId.toString()))
+            db.delete("shops", "id = ?", arrayOf(shopId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
 
     fun getProducts(): List<Product> {
         val result = mutableListOf<Product>()
