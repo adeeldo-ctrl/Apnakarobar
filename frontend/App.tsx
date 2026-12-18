@@ -458,7 +458,7 @@ export default function App() {
             <View style={styles.sheetHandle}/>
             <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{editingShopId === null ? 'Add new shop' : 'Edit shop'}</Text><Text style={styles.sheetSub}>{editingShopId === null ? 'Save a business to your local directory' : 'Update this shop record on your phone'}</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
             <ScrollView keyboardShouldPersistTaps="handled">
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12}}>{draft.photoPath ? <Image source={{uri: draft.photoPath}} style={{width: 64, height: 64, borderRadius: 14}}/> : <View style={[styles.shopAvatar, {width: 64, height: 64}]}><Store size={25} color={palette.brand}/></View>}<View style={{flex: 1}}><Text style={styles.fieldLabel}>Shop photo</Text><Text style={styles.shopMetaText}>Phone se image select karein</Text><ActionButton label={draft.photoPath ? 'Change photo' : 'Choose photo'} kind="secondary" onPress={async () => {try {const photoPath = await businessStore.pickShopPhoto(); setDraft(current => ({...current, photoPath}));} catch (error) {if (!(error instanceof Error) || !error.message.toLowerCase().includes('cancel')) Alert.alert('Photo select nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.');}}}/></View></View>
+              <View style={{flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12}}>{draft.photoPath ? <Image source={{uri: draft.photoPath}} style={{width: 64, height: 64, borderRadius: 14}}/> : <View style={[styles.shopAvatar, {width: 64, height: 64}]}><Store size={25} color={palette.brand}/></View>}<View style={{flex: 1}}><Text style={styles.fieldLabel}>Shop photo</Text><Text style={styles.shopMetaText}>Phone se image select karein</Text><View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 5}}><ActionButton label={draft.photoPath ? 'Change photo' : 'Choose photo'} kind="secondary" onPress={async () => {try {const photoPath = await businessStore.pickShopPhoto(); setDraft(current => ({...current, photoPath}));} catch (error) {if (!(error instanceof Error) || !error.message.toLowerCase().includes('cancel')) Alert.alert('Photo select nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.');}}}/>{!!draft.photoPath && <ActionButton label="Remove" kind="quiet" onPress={() => setDraft(current => ({...current, photoPath: null}))}/>}</View></View></View>
               <Field label="Shop name *" value={draft.name} onChangeText={name => setDraft({...draft, name})}/>
               <Field label="Owner name" value={draft.owner} onChangeText={owner => setDraft({...draft, owner})}/>
               <Field label="Phone number" value={draft.phone} keyboardType="phone-pad" onChangeText={phone => setDraft({...draft, phone})}/>
@@ -483,7 +483,8 @@ export default function App() {
               </View>
               <Pressable onPress={() => setDetailVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable>
             </View>
-            {selectedShop && <View>
+            {selectedShop && <ScrollView keyboardShouldPersistTaps="handled">
+              {selectedShop.photoPath ? <Image source={{uri: selectedShop.photoPath}} resizeMode="cover" style={{width: '100%', height: 156, borderRadius: 16, marginBottom: 10}}/> : null}
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Phone</Text><Text style={styles.detailValue}>{selectedShop.phone || 'Not added'}</Text></View>
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Location</Text><Text style={styles.detailValue}>{selectedShop.latitude.toFixed(5)}, {selectedShop.longitude.toFixed(5)}</Text></View>
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Total sales</Text><Text style={styles.detailValue}>{money(selectedShop.totalSales)}</Text></View>
@@ -498,7 +499,7 @@ export default function App() {
                 <ActionButton label="Edit" kind="secondary" onPress={editSelectedShop}/>
                 <ActionButton label="Delete" kind="danger" onPress={removeSelectedShop}/>
               </View>
-            </View>}
+            </ScrollView>}
           </View>
         </View>
       </Modal>
