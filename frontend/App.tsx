@@ -9,10 +9,10 @@ import {
   LayoutDashboard, MapPin, Moon, Plus, Search, Settings,
   Store, Sun, Wallet, X,
 } from './src/components/Icons';
-import {businessStore, Shop, ShopDraft} from './src/native/ApnaKarobar';
+import {businessStore, Product, ProductDraft, Shop, ShopDraft} from './src/native/ApnaKarobar';
 import {palette, radius, spacing} from './src/theme';
 
-type Tab = 'home' | 'shops' | 'map' | 'settings';
+type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
@@ -73,6 +73,14 @@ function Field({label, value, onChangeText, keyboardType}: {
 
 export default function App() {
   const [shops, setShops] = useState<Shop[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productModalVisible, setProductModalVisible] = useState(false);
+  const [stockModalVisible, setStockModalVisible] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [productSaving, setProductSaving] = useState(false);
+  const [productDraft, setProductDraft] = useState({name: '', sku: '', unit: 'pcs', purchasePrice: '0', salePrice: '0', stockQuantity: '0', lowStockLevel: '5'});
+  const [stockDraft, setStockDraft] = useState({quantity: '1', type: 'IN' as 'IN' | 'OUT', note: ''});
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -84,6 +92,13 @@ export default function App() {
   const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+
+  const loadProducts = useCallback(async () => {
+    setProductsLoading(true);
+    try { setProducts(await businessStore.getProducts()); }
+    catch (error) { Alert.alert('Inventory load nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
+    finally { setProductsLoading(false); }
+  }, []);
 
   const loadShops = useCallback(async () => {
     try {
@@ -98,6 +113,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { loadShops(); }, [loadShops]);
+  useEffect(() => { if (tab === 'inventory') loadProducts(); }, [tab, loadProducts]);
 
   const filtered = useMemo(() => shops.filter(shop =>
     [shop.name, shop.owner, shop.phone].some(value => value.toLowerCase().includes(query.toLowerCase()))
@@ -166,7 +182,43 @@ export default function App() {
     ]);
   };
 
-  const pageTitle = tab === 'home' ? 'Overview' : tab === 'shops' ? 'My shops' : tab === 'map' ? 'Shop map' : 'Settings';
+  const beginAddProduct = () => {
+    setSelectedProduct(null);
+    setProductDraft({name: '', sku: '', unit: 'pcs', purchasePrice: '0', salePrice: '0', stockQuantity: '0', lowStockLevel: '5'});
+    setProductModalVisible(true);
+  };
+  const editProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setProductDraft({name: product.name, sku: product.sku, unit: product.unit, purchasePrice: String(product.purchasePrice), salePrice: String(product.salePrice), stockQuantity: String(product.stockQuantity), lowStockLevel: String(product.lowStockLevel)});
+    setProductModalVisible(true);
+  };
+  const saveProduct = async () => {
+    const values = [productDraft.purchasePrice, productDraft.salePrice, productDraft.stockQuantity, productDraft.lowStockLevel].map(Number);
+    if (!productDraft.name.trim() || values.some(value => !Number.isFinite(value) || value < 0)) {
+      Alert.alert('Product details check karein', 'Naam zaroori hai aur prices/stock zero ya us se zyada honay chahiye.'); return;
+    }
+    setProductSaving(true);
+    const payload: ProductDraft = {
+      id: selectedProduct?.id ?? 0, name: productDraft.name.trim(), sku: productDraft.sku.trim(),
+      unit: productDraft.unit.trim() || 'pcs', purchasePrice: values[0], salePrice: values[1],
+      stockQuantity: values[2], lowStockLevel: values[3], createdAt: selectedProduct?.createdAt ?? Date.now(),
+    };
+    try { await businessStore.saveProduct(payload); setProductModalVisible(false); await loadProducts(); }
+    catch (error) { Alert.alert('Product save nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
+    finally { setProductSaving(false); }
+  };
+  const openStockAdjustment = (product: Product, type: 'IN' | 'OUT') => {
+    setSelectedProduct(product); setStockDraft({quantity: '1', type, note: ''}); setStockModalVisible(true);
+  };
+  const applyStockAdjustment = async () => {
+    const quantity = Number(stockDraft.quantity);
+    if (!selectedProduct || !Number.isFinite(quantity) || quantity <= 0) { Alert.alert('Quantity invalid', 'Quantity zero se zyada honi chahiye.'); return; }
+    if (stockDraft.type === 'OUT' && quantity > selectedProduct.stockQuantity) { Alert.alert('Stock kam hai', 'Available stock se zyada quantity issue nahi kar sakte.'); return; }
+    try { await businessStore.adjustStock(selectedProduct.id, quantity, stockDraft.type, stockDraft.note.trim()); setStockModalVisible(false); await loadProducts(); }
+    catch (error) { Alert.alert('Stock update nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
+  };
+
+  const pageTitle = tab === 'home' ? 'Overview' : tab === 'shops' ? 'My shops' : tab === 'inventory' ? 'Inventory' : tab === 'map' ? 'Shop map' : 'Settings';
 
   return (
     <SafeAreaView style={[styles.safe, dark && styles.darkSafe]}>
@@ -216,6 +268,29 @@ export default function App() {
           }
           <View style={styles.footerNote}><CircleHelp size={15} color={palette.muted}/><Text style={styles.footerNoteText}>Need help? Your records remain stored locally on your device.</Text></View>
         </ScrollView>
+      ) : tab === 'inventory' ? (
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.hero}>
+            <View style={styles.heroTop}><Text style={styles.heroEyebrow}>LOCAL PRODUCT STOCK</Text><View style={styles.livePill}><View style={styles.liveDot}/><Text style={styles.liveText}>ON DEVICE</Text></View></View>
+            <Text style={styles.heroTitle}>Inventory,{"\\n"}under control.</Text>
+            <Text style={styles.heroCaption}>Products and stock movements are saved in this phone's SQLite database.</Text>
+            <View style={styles.heroFooter}><Text style={styles.heroFooterText}>{products.length} products · {products.filter(item => item.isLowStock).length} low stock</Text><Wallet size={18} color="#CDE8D7"/></View>
+          </View>
+          <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Products</Text><Text style={styles.sectionHint}>{products.length} saved</Text></View>
+          {productsLoading ? <ActivityIndicator color={palette.brand} style={{marginTop: 34}}/> : products.length === 0 ? (
+            <View style={styles.emptyCard}><View style={styles.emptyIcon}><Wallet size={27} color={palette.brand}/></View><Text style={styles.emptyTitle}>No products added</Text><Text style={styles.emptyText}>Add your first product to track purchase price, sale price and available stock.</Text><ActionButton label="Add first product" icon={<Plus size={17} color="#FFFFFF"/>} onPress={beginAddProduct}/></View>
+          ) : products.map(product => (
+            <View key={product.id} style={styles.productCard}>
+              <Pressable style={styles.productMain} onPress={() => editProduct(product)}>
+                <View style={styles.shopAvatar}><Wallet size={19} color={palette.brand}/></View>
+                <View style={styles.shopInfo}><Text style={styles.shopName} numberOfLines={1}>{product.name}</Text><Text style={styles.shopOwner}>{product.sku ? `SKU ${product.sku} · ` : ''}{money(product.salePrice)} / {product.unit}</Text><Text style={styles.shopMetaText}>Purchase {money(product.purchasePrice)} · Low-stock alert at {product.lowStockLevel}</Text></View>
+                <View style={styles.shopRight}><Text style={styles.dueLabel}>IN STOCK</Text><Text style={[styles.dueValue, {color: product.isLowStock ? palette.amber : palette.brand}]}>{product.stockQuantity} {product.unit}</Text><Text style={styles.dueLabel}>{product.isLowStock ? 'LOW STOCK' : 'AVAILABLE'}</Text></View>
+              </Pressable>
+              <View style={styles.productActions}><ActionButton label="Stock in" kind="secondary" onPress={() => openStockAdjustment(product, 'IN')}/><ActionButton label="Stock out" kind="secondary" onPress={() => openStockAdjustment(product, 'OUT')}/><ActionButton label="Edit" kind="quiet" onPress={() => editProduct(product)}/></View>
+            </View>
+          ))}
+          <View style={styles.footerNote}><CircleHelp size={15} color={palette.muted}/><Text style={styles.footerNoteText}>Stock changes are recorded through the existing native inventory database.</Text></View>
+        </ScrollView>
       ) : tab === 'map' ? (
         <View style={styles.mapPlaceholder}>
           <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
@@ -239,14 +314,14 @@ export default function App() {
         </ScrollView>
       )}
 
-      {tab !== 'map' && <Pressable accessibilityRole="button" onPress={() => setAddVisible(true)} style={({pressed}) => [styles.fab, pressed && styles.pressed]}>
-        <Plus size={23} color="#FFFFFF"/><Text style={styles.fabText}>Add shop</Text>
+      {tab !== 'map' && tab !== 'settings' && <Pressable accessibilityRole="button" onPress={() => tab === 'inventory' ? beginAddProduct() : beginAddShop()} style={({pressed}) => [styles.fab, pressed && styles.pressed]}>
+        <Plus size={23} color="#FFFFFF"/><Text style={styles.fabText}>{tab === 'inventory' ? 'Add product' : 'Add shop'}</Text>
       </Pressable>}
 
       <View style={styles.bottomBar}>
         {([
           ['home', LayoutDashboard, 'Home'], ['shops', Store, 'Shops'],
-          ['map', MapPin, 'Map'], ['settings', Settings, 'Settings'],
+          ['inventory', Wallet, 'Stock'], ['map', MapPin, 'Map'], ['settings', Settings, 'Settings'],
         ] as const).map(([key, Icon, label]) => (
           <Pressable key={key} onPress={() => setTab(key)} style={styles.tabItem}>
             <View style={[styles.tabIconWrap, tab === key && styles.tabIconActive]}><Icon size={19} color={tab === key ? palette.brand : palette.muted}/></View>
@@ -254,6 +329,33 @@ export default function App() {
           </Pressable>
         ))}
       </View>
+
+      <Modal visible={productModalVisible} animationType="slide" transparent onRequestClose={() => setProductModalVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+          <Pressable style={styles.modalScrim} onPress={() => setProductModalVisible(false)}/>
+          <View style={styles.sheet}><View style={styles.sheetHandle}/>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{selectedProduct ? 'Edit product' : 'Add product'}</Text><Text style={styles.sheetSub}>Product details stay on this device</Text></View><Pressable onPress={() => setProductModalVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Field label="Product name *" value={productDraft.name} onChangeText={name => setProductDraft({...productDraft, name})}/>
+              <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="SKU / Code" value={productDraft.sku} onChangeText={sku => setProductDraft({...productDraft, sku})}/></View><View style={{flex: 1}}><Field label="Unit" value={productDraft.unit} onChangeText={unit => setProductDraft({...productDraft, unit})}/></View></View>
+              <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="Purchase price" value={productDraft.purchasePrice} keyboardType="decimal-pad" onChangeText={purchasePrice => setProductDraft({...productDraft, purchasePrice})}/></View><View style={{flex: 1}}><Field label="Sale price" value={productDraft.salePrice} keyboardType="decimal-pad" onChangeText={salePrice => setProductDraft({...productDraft, salePrice})}/></View></View>
+              <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="Current stock" value={productDraft.stockQuantity} keyboardType="decimal-pad" onChangeText={stockQuantity => setProductDraft({...productDraft, stockQuantity})}/></View><View style={{flex: 1}}><Field label="Low-stock level" value={productDraft.lowStockLevel} keyboardType="decimal-pad" onChangeText={lowStockLevel => setProductDraft({...productDraft, lowStockLevel})}/></View></View>
+              <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setProductModalVisible(false)}/><View style={{flex: 1}}/><ActionButton label={productSaving ? 'Saving…' : selectedProduct ? 'Update product' : 'Save product'} onPress={saveProduct} icon={productSaving ? <ActivityIndicator size="small" color="#FFFFFF"/> : <Plus size={16} color="#FFFFFF"/>}/></View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={stockModalVisible} animationType="slide" transparent onRequestClose={() => setStockModalVisible(false)}>
+        <View style={styles.modalRoot}><Pressable style={styles.modalScrim} onPress={() => setStockModalVisible(false)}/>
+          <View style={styles.sheet}><View style={styles.sheetHandle}/>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{stockDraft.type === 'IN' ? 'Add stock' : 'Issue stock'}</Text><Text style={styles.sheetSub}>{selectedProduct?.name} · Available {selectedProduct?.stockQuantity ?? 0} {selectedProduct?.unit}</Text></View><Pressable onPress={() => setStockModalVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
+            <Field label="Quantity *" value={stockDraft.quantity} keyboardType="decimal-pad" onChangeText={quantity => setStockDraft({...stockDraft, quantity})}/>
+            <Field label="Note (optional)" value={stockDraft.note} onChangeText={note => setStockDraft({...stockDraft, note})}/>
+            <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setStockModalVisible(false)}/><View style={{flex: 1}}/><ActionButton label={stockDraft.type === 'IN' ? 'Confirm stock in' : 'Confirm stock out'} onPress={applyStockAdjustment}/></View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={addVisible} animationType="slide" transparent onRequestClose={() => { setAddVisible(false); setEditingShopId(null); }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
@@ -345,6 +447,9 @@ const styles = StyleSheet.create({
   searchBox: {height: 47, borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surface, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 14},
   searchInput: {flex: 1, color: palette.ink, fontSize: 12, paddingVertical: 0},
   shopCard: {backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line, borderRadius: 17, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 11},
+  productCard: {backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line, borderRadius: 17, padding: 12, marginBottom: 10},
+  productMain: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  productActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 6, borderTopWidth: 1, borderTopColor: palette.line, marginTop: 11, paddingTop: 10},
   shopAvatar: {width: 43, height: 43, borderRadius: 14, backgroundColor: palette.brandSoft, alignItems: 'center', justifyContent: 'center'},
   shopInfo: {flex: 1, minWidth: 0},
   shopName: {fontSize: 13, fontWeight: '800', color: palette.ink},
