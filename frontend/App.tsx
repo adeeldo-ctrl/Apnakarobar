@@ -272,7 +272,7 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
             <View style={styles.heroTop}><Text style={styles.heroEyebrow}>LOCAL PRODUCT STOCK</Text><View style={styles.livePill}><View style={styles.liveDot}/><Text style={styles.liveText}>ON DEVICE</Text></View></View>
-            <Text style={styles.heroTitle}>Inventory,{"\\n"}under control.</Text>
+            <Text style={styles.heroTitle}>Inventory,{"\n"}under control.</Text>
             <Text style={styles.heroCaption}>Products and stock movements are saved in this phone's SQLite database.</Text>
             <View style={styles.heroFooter}><Text style={styles.heroFooterText}>{products.length} products · {products.filter(item => item.isLowStock).length} low stock</Text><Wallet size={18} color="#CDE8D7"/></View>
           </View>
