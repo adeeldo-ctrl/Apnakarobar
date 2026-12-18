@@ -17,6 +17,15 @@ type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
 const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
 
+const distanceMeters = (aLat: number, aLon: number, bLat: number, bLon: number) => {
+  const toRadians = (value: number) => value * Math.PI / 180;
+  const dLat = toRadians(bLat - aLat);
+  const dLon = toRadians(bLon - aLon);
+  const value = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(aLat)) * Math.cos(toRadians(bLat)) * Math.sin(dLon / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+};
+
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
 function ActionButton({label, onPress, kind = 'primary', icon}: {
@@ -347,7 +356,17 @@ export default function App() {
         </ScrollView>
       ) : tab === 'map' ? (
         <View style={{flex: 1, backgroundColor: palette.canvas}}>
-          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => { const {latitude, longitude} = event.nativeEvent; setEditingShopId(null); setSelectedShop(null); setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null}); setAddVisible(true); }}/>: (
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => {
+            const {latitude, longitude} = event.nativeEvent;
+            const nearestShop = shops
+              .map(shop => ({shop, distance: distanceMeters(latitude, longitude, shop.latitude, shop.longitude)}))
+              .sort((a, b) => a.distance - b.distance)[0];
+            if (nearestShop && nearestShop.distance <= 60) { openShop(nearestShop.shop); return; }
+            setEditingShopId(null);
+            setSelectedShop(null);
+            setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null});
+            setAddVisible(true);
+          }}/>: (
             <View style={styles.mapPlaceholder}>
               <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
               <Text style={styles.emptyTitle}>Map Android par available hai</Text>
