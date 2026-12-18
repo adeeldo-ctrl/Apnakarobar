@@ -134,6 +134,12 @@ export default function App() {
     } finally { setSaving(false); }
   };
 
+  const beginAddShop = () => {
+    setEditingShopId(null);
+    setSelectedShop(null);
+    setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+    setAddVisible(true);
+  };
   const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
   const editSelectedShop = () => {
     if (!selectedShop) return;
@@ -203,7 +209,7 @@ export default function App() {
               <View style={styles.emptyIcon}><Store size={27} color={palette.brand}/></View>
               <Text style={styles.emptyTitle}>{query ? 'No matching shops' : 'Your shop list starts here'}</Text>
               <Text style={styles.emptyText}>{query ? 'Search with another name or phone number.' : 'Save your first shop and keep its location and customer details together.'}</Text>
-              {!query && <ActionButton label="Add your first shop" icon={<Plus size={17} color="#FFFFFF"/>} onPress={() => setAddVisible(true)}/>}
+              {!query && <ActionButton label="Add your first shop" icon={<Plus size={17} color="#FFFFFF"/>} onPress={beginAddShop}/>}
             </View> : <FlatList data={tab === 'home' ? filtered.slice(0, 4) : filtered} keyExtractor={item => String(item.id)}
               scrollEnabled={false} renderItem={({item}) => <ShopCard shop={item} onPress={() => openShop(item)}/>}
               ItemSeparatorComponent={() => <View style={{height: 9}}/>}/>
@@ -249,9 +255,9 @@ export default function App() {
         ))}
       </View>
 
-      <Modal visible={addVisible} animationType="slide" transparent onRequestClose={() => setAddVisible(false)}>
+      <Modal visible={addVisible} animationType="slide" transparent onRequestClose={() => { setAddVisible(false); setEditingShopId(null); }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
-          <Pressable style={styles.modalScrim} onPress={() => setAddVisible(false)}/>
+          <Pressable style={styles.modalScrim} onPress={() => { setAddVisible(false); setEditingShopId(null); }}/>
           <View style={styles.sheet}>
             <View style={styles.sheetHandle}/>
             <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{editingShopId === null ? 'Add new shop' : 'Edit shop'}</Text><Text style={styles.sheetSub}>{editingShopId === null ? 'Save a business to your local directory' : 'Update this shop record on your phone'}</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>

@@ -117,7 +117,8 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
         name = getString("name") ?: "", owner = getString("owner") ?: "",
         phone = getString("phone") ?: "", latitude = getDouble("latitude"),
         longitude = getDouble("longitude"),
-        notes = if (hasKey("notes") && !isNull("notes")) getString("notes") ?: "" else ""
+        notes = if (hasKey("notes") && !isNull("notes")) getString("notes") ?: "" else "",
+        photoPath = if (hasKey("photoPath") && !isNull("photoPath")) getString("photoPath") else null
     )
 
     private fun ReadableMap.optionalDouble(key: String, fallback: Double): Double =
