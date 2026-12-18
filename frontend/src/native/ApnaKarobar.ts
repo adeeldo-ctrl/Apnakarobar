@@ -13,7 +13,7 @@ export type Shop = {
   photoPath?: string | null;
 };
 
-export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'>;
+export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'> & {photoPath?: string | null};
 
 export type Product = {
   id: number;
