@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {NativeModules, Platform, requireNativeComponent} from 'react-native';
+import {Platform, requireNativeComponent} from 'react-native';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
