@@ -38,3 +38,10 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 - Encrypted backup/restore bridge and photo picker integration are not exposed to React Native yet.
 - The React Native map screen is a placeholder; native MapLibre view integration and lifecycle handling remain outstanding.
 - Earlier GitHub Actions TypeScript checks passed. No Android Gradle build or device test has been run for this migration.
+
+
+### Encrypted backup bridge
+- React Native settings now expose create/restore backup flows with a password prompt and Android Storage Access Framework document picker.
+- The native bridge delegates to the existing AES-GCM/PBKDF2 `BackupManager`; backup files remain user-selected and are not uploaded.
+- Restore merges matching records and adds missing records using the existing SQLite restore implementation; it is not a wipe-and-replace operation.
+- Android/Kotlin integration still requires a device build and runtime test before the React Native activity can replace Compose.

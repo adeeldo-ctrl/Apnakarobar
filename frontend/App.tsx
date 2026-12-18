@@ -81,6 +81,11 @@ export default function App() {
   const [productSaving, setProductSaving] = useState(false);
   const [productDraft, setProductDraft] = useState({name: '', sku: '', unit: 'pcs', purchasePrice: '0', salePrice: '0', stockQuantity: '0', lowStockLevel: '5'});
   const [stockDraft, setStockDraft] = useState({quantity: '1', type: 'IN' as 'IN' | 'OUT', note: ''});
+  const [backupChoiceVisible, setBackupChoiceVisible] = useState(false);
+  const [backupPasswordVisible, setBackupPasswordVisible] = useState(false);
+  const [backupMode, setBackupMode] = useState<'export' | 'restore'>('export');
+  const [backupPassword, setBackupPassword] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -218,6 +223,32 @@ export default function App() {
     catch (error) { Alert.alert('Stock update nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
   };
 
+  const startBackup = (mode: 'export' | 'restore') => {
+    setBackupMode(mode); setBackupPassword(''); setBackupChoiceVisible(false); setBackupPasswordVisible(true);
+  };
+  const submitBackup = async () => {
+    if (backupPassword.length < 8) { Alert.alert('Password kamzor hai', 'Kam az kam 8 characters ka password likhein.'); return; }
+    const run = async () => {
+      setBackupBusy(true);
+      try {
+        if (backupMode === 'export') await businessStore.exportBackup(backupPassword);
+        else await businessStore.restoreBackup(backupPassword);
+        setBackupPasswordVisible(false); setBackupPassword('');
+        if (backupMode === 'restore') { await loadShops(); await loadProducts(); }
+        Alert.alert(backupMode === 'export' ? 'Backup saved' : 'Restore complete',
+          backupMode === 'export' ? 'Encrypted backup file aapki selected location par save ho gayi.' : 'Backup records local database mein merge ho gaye.');
+      } catch (error) {
+        Alert.alert(backupMode === 'export' ? 'Backup nahi bana' : 'Restore nahi hua',
+          error instanceof Error ? error.message : 'Password ya selected file check karein.');
+      } finally { setBackupBusy(false); }
+    };
+    if (backupMode === 'restore') {
+      Alert.alert('Restore backup?', 'Restore existing records ko backup ke records ke saath merge karta hai. Kuch matching records update ho sakte hain. Pehle current data ka backup rakh lein.', [
+        {text: 'Cancel', style: 'cancel'}, {text: 'Choose backup', onPress: run},
+      ]);
+    } else { await run(); }
+  };
+
   const pageTitle = tab === 'home' ? 'Overview' : tab === 'shops' ? 'My shops' : tab === 'inventory' ? 'Inventory' : tab === 'map' ? 'Shop map' : 'Settings';
 
   return (
@@ -307,9 +338,14 @@ export default function App() {
           </View>
           <View style={styles.settingsCard}>
             <View style={styles.settingsIcon}><Wallet size={20} color={palette.brand}/></View>
-            <View style={{flex: 1}}><Text style={styles.shopName}>Encrypted backup</Text><Text style={styles.shopOwner}>Password-protected local backup and restore</Text></View>
+            <View style={{flex: 1}}><Text style={styles.shopName}>Encrypted backup</Text><Text style={styles.shopOwner}>AES-GCM encrypted · Stored where you choose</Text></View>
             <ChevronRight color={palette.muted}/>
           </View>
+          <View style={styles.backupActions}>
+            <ActionButton label="Create backup" onPress={() => setBackupChoiceVisible(true)} />
+            <ActionButton label="Restore backup" kind="secondary" onPress={() => startBackup('restore')}/>
+          </View>
+          <Text style={styles.settingsFoot}>Keep your password safe. It cannot be recovered if forgotten.</Text>
           <Text style={styles.settingsFoot}>Apna Karobar · Offline-first business notebook</Text>
         </ScrollView>
       )}
@@ -329,6 +365,31 @@ export default function App() {
           </Pressable>
         ))}
       </View>
+
+      <Modal visible={backupChoiceVisible} transparent animationType="fade" onRequestClose={() => setBackupChoiceVisible(false)}>
+        <View style={styles.modalRoot}><Pressable style={styles.modalScrim} onPress={() => setBackupChoiceVisible(false)}/>
+          <View style={styles.sheet}><View style={styles.sheetHandle}/>
+            <Text style={styles.sheetTitle}>Encrypted backup</Text>
+            <Text style={styles.sheetSub}>Create a protected copy or restore a previous backup.</Text>
+            <View style={styles.backupActions}>
+              <ActionButton label="Create new backup" onPress={() => startBackup('export')}/>
+              <ActionButton label="Restore from file" kind="secondary" onPress={() => startBackup('restore')}/>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={backupPasswordVisible} transparent animationType="slide" onRequestClose={() => !backupBusy && setBackupPasswordVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+          <Pressable style={styles.modalScrim} onPress={() => !backupBusy && setBackupPasswordVisible(false)}/>
+          <View style={styles.sheet}><View style={styles.sheetHandle}/>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{backupMode === 'export' ? 'Protect your backup' : 'Unlock your backup'}</Text><Text style={styles.sheetSub}>{backupMode === 'export' ? 'Create a password for this encrypted file.' : 'Enter the password used when this backup was created.'}</Text></View><Pressable disabled={backupBusy} onPress={() => setBackupPasswordVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
+            <TextInput value={backupPassword} onChangeText={setBackupPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="Backup password (8+ characters)" placeholderTextColor={palette.muted} style={styles.field}/>
+            <Text style={styles.bridgeHint}>Your password is used locally to encrypt or decrypt the backup. Apna Karobar does not upload your data.</Text>
+            <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setBackupPasswordVisible(false)}/><View style={{flex: 1}}/><ActionButton label={backupBusy ? 'Please wait…' : backupMode === 'export' ? 'Choose save location' : 'Choose backup file'} onPress={submitBackup} icon={backupBusy ? <ActivityIndicator size="small" color="#FFFFFF"/> : <Wallet size={16} color="#FFFFFF"/>}/></View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <Modal visible={productModalVisible} animationType="slide" transparent onRequestClose={() => setProductModalVisible(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
@@ -476,6 +537,7 @@ const styles = StyleSheet.create({
   mapPlaceholder: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28},
   mapPlaceholderIcon: {width: 72, height: 72, borderRadius: 24, backgroundColor: palette.brandSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 18},
   settingsCard: {backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line, borderRadius: 17, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10},
+  backupActions: {gap: 9, marginTop: 10, marginBottom: 14},
   settingsIcon: {width: 42, height: 42, borderRadius: 14, backgroundColor: palette.brandSoft, alignItems: 'center', justifyContent: 'center'},
   settingsFoot: {textAlign: 'center', color: palette.muted, fontSize: 10, marginTop: 22},
   actionButton: {minHeight: 43, paddingHorizontal: 15, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7},

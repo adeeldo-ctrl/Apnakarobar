@@ -41,8 +41,8 @@ type ApnaKarobarNativeModule = {
   adjustStock(productId: number, quantity: number, type: 'IN' | 'OUT', note: string): Promise<void>;
   getCurrentLocation(): Promise<{latitude: number; longitude: number}>;
   openNavigation(latitude: number, longitude: number, label: string): Promise<void>;
-  exportBackup(): Promise<void>;
-  restoreBackup(): Promise<void>;
+  exportBackup(password: string): Promise<void>;
+  restoreBackup(password: string): Promise<void>;
 };
 
 const native = NativeModules.ApnaKarobar as ApnaKarobarNativeModule | undefined;
@@ -89,12 +89,12 @@ export const businessStore = {
     if (!native) throw new Error('Navigation service abhi connect nahi hui.');
     return native.openNavigation(shop.latitude, shop.longitude, shop.name);
   },
-  async exportBackup() {
+  async exportBackup(password: string) {
     if (!native) throw new Error('Backup service abhi connect nahi hui.');
-    return native.exportBackup();
+    return native.exportBackup(password);
   },
-  async restoreBackup() {
+  async restoreBackup(password: string) {
     if (!native) throw new Error('Backup service abhi connect nahi hui.');
-    return native.restoreBackup();
+    return native.restoreBackup(password);
   },
 };

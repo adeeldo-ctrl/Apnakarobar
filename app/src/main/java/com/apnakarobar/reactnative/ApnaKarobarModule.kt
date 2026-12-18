@@ -1,6 +1,7 @@
 package com.apnakarobar.reactnative
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
@@ -11,6 +12,8 @@ import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
 import com.apnakarobar.data.Product
 import com.facebook.react.ReactPackage
+import com.apnakarobar.data.BackupManager
+import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.Promise
@@ -26,7 +29,18 @@ import com.facebook.react.uimanager.ViewManager
  * Business records remain local and the current SQLite schema is unchanged.
  */
 class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
-    ReactContextBaseJavaModule(appContext) {
+    ReactContextBaseJavaModule(appContext), ActivityEventListener {
+
+    private var pendingBackupPromise: Promise? = null
+    private var pendingBackupPassword: CharArray? = null
+    private var pendingBackupIsRestore = false
+
+    init { appContext.addActivityEventListener(this) }
+
+    companion object {
+        private const val REQUEST_CREATE_BACKUP = 9411
+        private const val REQUEST_RESTORE_BACKUP = 9412
+    }
 
     private val database by lazy { ShopDatabase(appContext.applicationContext) }
     override fun getName(): String = "ApnaKarobar"
@@ -146,6 +160,76 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
             database.adjustStock(productId.toLong(), quantity, type, note)
             promise.resolve(null)
         } catch (error: Exception) { promise.reject("STOCK_ADJUST_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun exportBackup(password: String, promise: Promise) {
+        launchBackupPicker(password, promise, restore = false)
+    }
+
+    @ReactMethod
+    fun restoreBackup(password: String, promise: Promise) {
+        launchBackupPicker(password, promise, restore = true)
+    }
+
+    private fun launchBackupPicker(password: String, promise: Promise, restore: Boolean) {
+        try {
+            require(password.length >= 8) { "Password kam az kam 8 characters ka hona chahiye." }
+            val activity = currentActivity ?: error("File picker kholne ke liye app activity available nahi.")
+            check(pendingBackupPromise == null) { "Pehle wali backup request complete karein." }
+            val intent = if (restore) {
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            } else {
+                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, "apna-karobar-backup.akb")
+                    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }
+            }
+            pendingBackupPromise = promise
+            pendingBackupPassword = password.toCharArray()
+            pendingBackupIsRestore = restore
+            activity.startActivityForResult(intent, if (restore) REQUEST_RESTORE_BACKUP else REQUEST_CREATE_BACKUP)
+        } catch (error: Exception) {
+            clearPendingBackup()
+            promise.reject("BACKUP_PICKER_FAILED", error.message, error)
+        }
+    }
+
+    override fun onActivityResult(activity: Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != REQUEST_CREATE_BACKUP && requestCode != REQUEST_RESTORE_BACKUP) return
+        val promise = pendingBackupPromise ?: return
+        val password = pendingBackupPassword
+        val restore = pendingBackupIsRestore
+        try {
+            if (resultCode != Activity.RESULT_OK || data?.data == null) {
+                promise.reject("BACKUP_CANCELLED", "File selection cancel kar di gayi.")
+                return
+            }
+            checkNotNull(password) { "Backup password unavailable." }
+            val uri = data.data!!
+            if (restore) BackupManager.restore(appContext, database, uri, password)
+            else BackupManager.export(appContext, database, uri, password)
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject(if (restore) "BACKUP_RESTORE_FAILED" else "BACKUP_EXPORT_FAILED", error.message, error)
+        } finally {
+            clearPendingBackup()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) = Unit
+
+    private fun clearPendingBackup() {
+        pendingBackupPassword?.fill(0.toChar())
+        pendingBackupPassword = null
+        pendingBackupPromise = null
+        pendingBackupIsRestore = false
     }
 
     @ReactMethod
