@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Bundle
 import android.widget.FrameLayout
 import com.facebook.react.bridge.ReadableArray
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.uimanager.events.RCTEventEmitter
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
@@ -63,6 +65,15 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                     textField("{name}"), textSize(11f), textColor("#18352A"),
                     textOffset(arrayOf(0f, 1.4f))
                 ))
+                map.addOnMapClickListener { point ->
+                    val payload = Arguments.createMap().apply {
+                        putDouble("latitude", point.latitude)
+                        putDouble("longitude", point.longitude)
+                    }
+                    (context as? ThemedReactContext)?.getJSModule(RCTEventEmitter::class.java)
+                        ?.receiveEvent(id, "topMapCoordinateTap", payload)
+                    true
+                }
                 mapReady = true
                 updatePins()
                 pendingCenter?.let { center ->
@@ -121,6 +132,9 @@ class ApnaKarobarMapViewManager : SimpleViewManager<ApnaKarobarMapView>() {
         if (location == null || location.isNull("latitude") || location.isNull("longitude")) return
         view.centerOn(location.getDouble("latitude"), location.getDouble("longitude"))
     }
+    override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
+        "topMapCoordinateTap" to mutableMapOf("registrationName" to "onMapCoordinateTap")
+    )
     override fun onDropViewInstance(view: ApnaKarobarMapView) {
         view.dispose()
         super.onDropViewInstance(view)
