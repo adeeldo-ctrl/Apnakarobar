@@ -89,6 +89,8 @@ export default function App() {
   const [locating, setLocating] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
+  const [inventoryQuery, setInventoryQuery] = useState('');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [productModalVisible, setProductModalVisible] = useState(false);
   const [stockModalVisible, setStockModalVisible] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -155,6 +157,13 @@ export default function App() {
   const filtered = useMemo(() => shops.filter(shop =>
     [shop.name, shop.owner, shop.phone].some(value => value.toLowerCase().includes(query.toLowerCase()))
   ), [shops, query]);
+
+  const filteredProducts = useMemo(() => products.filter(product => {
+    const term = inventoryQuery.trim().toLowerCase();
+    const matchesQuery = !term || [product.name, product.sku, product.unit]
+      .some(value => value.toLowerCase().includes(term));
+    return matchesQuery && (!lowStockOnly || product.isLowStock);
+  }), [products, inventoryQuery, lowStockOnly]);
 
   const totalSales = shops.reduce((sum, shop) => sum + shop.totalSales, 0);
   const totalPaid = shops.reduce((sum, shop) => sum + shop.totalPaid, 0);
@@ -339,10 +348,17 @@ export default function App() {
             <Text style={styles.heroCaption}>Products and stock movements are saved in this phone's SQLite database.</Text>
             <View style={styles.heroFooter}><Text style={styles.heroFooterText}>{products.length} products · {products.filter(item => item.isLowStock).length} low stock</Text><Wallet size={18} color="#CDE8D7"/></View>
           </View>
-          <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Products</Text><Text style={styles.sectionHint}>{products.length} saved</Text></View>
+          <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Products</Text><Text style={styles.sectionHint}>{filteredProducts.length} of {products.length}</Text></View>
+          <View style={styles.searchBox}><Search size={18} color={palette.muted}/><TextInput value={inventoryQuery} onChangeText={setInventoryQuery} placeholder="Search product, SKU or unit" placeholderTextColor={palette.muted} style={styles.searchInput}/>{inventoryQuery.length > 0 && <Pressable onPress={() => setInventoryQuery('')}><X size={17} color={palette.muted}/></Pressable>}</View>
+          <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12}}>
+            <Text style={styles.shopMetaText}>{products.filter(item => item.isLowStock).length} products need restocking</Text>
+            <ActionButton label={lowStockOnly ? 'Show all' : 'Low stock only'} kind={lowStockOnly ? 'primary' : 'secondary'} onPress={() => setLowStockOnly(value => !value)}/>
+          </View>
           {productsLoading ? <ActivityIndicator color={palette.brand} style={{marginTop: 34}}/> : products.length === 0 ? (
             <View style={styles.emptyCard}><View style={styles.emptyIcon}><Wallet size={27} color={palette.brand}/></View><Text style={styles.emptyTitle}>No products added</Text><Text style={styles.emptyText}>Add your first product to track purchase price, sale price and available stock.</Text><ActionButton label="Add first product" icon={<Plus size={17} color="#FFFFFF"/>} onPress={beginAddProduct}/></View>
-          ) : products.map(product => (
+          ) : filteredProducts.length === 0 ? (
+            <View style={styles.emptyCard}><Text style={styles.emptyTitle}>{lowStockOnly ? 'No low-stock products' : 'No matching products'}</Text><Text style={styles.emptyText}>{lowStockOnly ? 'All products are above their low-stock level.' : 'Search with another product name, SKU or unit.'}</Text><ActionButton label="Clear filters" kind="secondary" onPress={() => {setInventoryQuery(''); setLowStockOnly(false);}}/></View>
+          ) : filteredProducts.map(product => (
             <View key={product.id} style={styles.productCard}>
               <Pressable style={styles.productMain} onPress={() => editProduct(product)}>
                 <View style={styles.shopAvatar}><Wallet size={19} color={palette.brand}/></View>
