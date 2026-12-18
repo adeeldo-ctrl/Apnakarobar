@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {requireNativeComponent} from 'react-native';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,
+  ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,
   Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, ViewProps,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -101,7 +101,7 @@ export default function App() {
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
   const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+  const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null as string | null});
 
   const centerOnMyLocation = async () => {
     if (Platform.OS !== 'android') return;
@@ -155,7 +155,7 @@ export default function App() {
     if (!draft.name.trim()) { Alert.alert('Shop name required', 'Pehle shop ka naam likhein.'); return; }
     const payload: ShopDraft = {
       name: draft.name.trim(), owner: draft.owner.trim(), phone: draft.phone.trim(),
-      latitude: Number(draft.latitude), longitude: Number(draft.longitude), notes: draft.notes.trim(),
+      latitude: Number(draft.latitude), longitude: Number(draft.longitude), notes: draft.notes.trim(), photoPath: draft.photoPath,
     };
     if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude) ||
         Math.abs(payload.latitude) > 90 || Math.abs(payload.longitude) > 180) {
@@ -171,7 +171,7 @@ export default function App() {
       setAddVisible(false);
       setEditingShopId(null);
       setSelectedShop(null);
-      setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+      setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null});
       await loadShops();
     } catch (error) {
       Alert.alert('Shop save nahi hui', error instanceof Error ? error.message : 'Android data bridge connect hone ke baad save chalega.');
@@ -181,7 +181,7 @@ export default function App() {
   const beginAddShop = () => {
     setEditingShopId(null);
     setSelectedShop(null);
-    setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: ''});
+    setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: '', photoPath: null});
     setAddVisible(true);
   };
   const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
@@ -189,7 +189,7 @@ export default function App() {
     if (!selectedShop) return;
     setDraft({
       name: selectedShop.name, owner: selectedShop.owner, phone: selectedShop.phone,
-      latitude: String(selectedShop.latitude), longitude: String(selectedShop.longitude), notes: selectedShop.notes,
+      latitude: String(selectedShop.latitude), longitude: String(selectedShop.longitude), notes: selectedShop.notes, photoPath: selectedShop.photoPath ?? null,
     });
     setEditingShopId(selectedShop.id);
     setDetailVisible(false);
@@ -347,7 +347,7 @@ export default function App() {
         </ScrollView>
       ) : tab === 'map' ? (
         <View style={{flex: 1, backgroundColor: palette.canvas}}>
-          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => { const {latitude, longitude} = event.nativeEvent; setEditingShopId(null); setSelectedShop(null); setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: ''}); setAddVisible(true); }}/>: (
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => { const {latitude, longitude} = event.nativeEvent; setEditingShopId(null); setSelectedShop(null); setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null}); setAddVisible(true); }}/>: (
             <View style={styles.mapPlaceholder}>
               <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
               <Text style={styles.emptyTitle}>Map Android par available hai</Text>
@@ -458,6 +458,7 @@ export default function App() {
             <View style={styles.sheetHandle}/>
             <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{editingShopId === null ? 'Add new shop' : 'Edit shop'}</Text><Text style={styles.sheetSub}>{editingShopId === null ? 'Save a business to your local directory' : 'Update this shop record on your phone'}</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
             <ScrollView keyboardShouldPersistTaps="handled">
+              <View style={{flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12}}>{draft.photoPath ? <Image source={{uri: draft.photoPath}} style={{width: 64, height: 64, borderRadius: 14}}/> : <View style={[styles.shopAvatar, {width: 64, height: 64}]}><Store size={25} color={palette.brand}/></View>}<View style={{flex: 1}}><Text style={styles.fieldLabel}>Shop photo</Text><Text style={styles.shopMetaText}>Phone se image select karein</Text><ActionButton label={draft.photoPath ? 'Change photo' : 'Choose photo'} kind="secondary" onPress={async () => {try {const photoPath = await businessStore.pickShopPhoto(); setDraft(current => ({...current, photoPath}));} catch (error) {if (!(error instanceof Error) || !error.message.toLowerCase().includes('cancel')) Alert.alert('Photo select nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.');}}}/></View></View>
               <Field label="Shop name *" value={draft.name} onChangeText={name => setDraft({...draft, name})}/>
               <Field label="Owner name" value={draft.owner} onChangeText={owner => setDraft({...draft, owner})}/>
               <Field label="Phone number" value={draft.phone} keyboardType="phone-pad" onChangeText={phone => setDraft({...draft, phone})}/>
