@@ -11,9 +11,9 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 
 ## Migration sequence and status
 1. React Native Android build and TypeScript app shell: Gradle plugin, autolinking, Hermes, Application host, and a separate non-launcher React Native activity are configured.
-2. Native data bridges: shop CRUD and inventory reads/writes/stock adjustments are implemented and registered in the staged host. Encrypted backup/restore and photo picker bridging remain outstanding.
+2. Native data bridges: shop CRUD, inventory reads/writes/stock adjustments, and encrypted backup/restore are implemented and registered in the staged host. Photo picker bridging remains outstanding.
 3. React Native dashboard, shop directory/search, details, add/edit/delete: UI scaffold and shop SQLite bridge are committed. The Compose screen remains the active launcher.
-4. Inventory screen: React Native product list, add/edit forms, low-stock indicators, and stock-in/stock-out actions are connected to the existing local SQLite inventory bridge. The React Native map tab remains a placeholder; no MapLibre native view manager exists yet.
+4. Inventory screen: React Native product list, add/edit forms, low-stock indicators, and stock-in/stock-out actions are connected to the existing local SQLite inventory bridge. A native MapLibre React Native view manager now renders saved shop pins using the existing OpenFreeMap Liberty style; current-location centering, map taps for shop creation, and offline-area downloads still need to be connected to the React Native screen.
 5. Complete theme polish and loading/error/empty states.
 6. Remove Compose presentation only after feature parity and regression checks.
 
@@ -34,9 +34,9 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 ## Current branch
 - All work is confined to feature/react-native-ui; do not merge to main unless explicitly requested.
 - The React Native Android host is staged, but the old Compose launcher remains active.
-- Shop CRUD, inventory CRUD/stock adjustments, last-known location, and navigation have native bridge methods. React Native inventory UI is now wired to the product bridge.
-- Encrypted backup/restore bridge and photo picker integration are not exposed to React Native yet.
-- The React Native map screen is a placeholder; native MapLibre view integration and lifecycle handling remain outstanding.
+- Shop CRUD, inventory CRUD/stock adjustments, last-known location, navigation, and encrypted backup/restore have native bridge methods. React Native inventory and encrypted backup UI are wired to the native bridges.
+- The React Native map screen now embeds a native MapLibre view and displays saved shop pins from SQLite. The map view owns its MapView lifecycle and uses the existing OpenFreeMap Liberty style.
+- Photo picker bridging, interactive map tap-to-add, current-location permission prompting/centering, and React Native offline-area downloads remain outstanding.
 - Earlier GitHub Actions TypeScript checks passed. No Android Gradle build or device test has been run for this migration.
 
 
