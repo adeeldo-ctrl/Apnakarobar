@@ -125,7 +125,7 @@ class ShopDatabase(context: Context) :
         return writableDatabase.insertOrThrow("shops", null, values)
     }
 
-    fun updateShop(shop: Shop) {
+    fun updateShop(shop: Shop): Int {
         val values = ContentValues().apply {
             put("name", shop.name)
             put("owner", shop.owner)
@@ -137,7 +137,7 @@ class ShopDatabase(context: Context) :
             put("total_sales", shop.totalSales)
             put("total_paid", shop.totalPaid)
         }
-        writableDatabase.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
+        return writableDatabase.update("shops", values, "id = ?", arrayOf(shop.id.toString()))
     }
 
     /** Deletes a shop and its ledger rows together to avoid orphaned transactions. */
@@ -147,7 +147,8 @@ class ShopDatabase(context: Context) :
         db.beginTransaction()
         try {
             db.delete("transactions", "shop_id = ?", arrayOf(shopId.toString()))
-            db.delete("shops", "id = ?", arrayOf(shopId.toString()))
+            val deleted = db.delete("shops", "id = ?", arrayOf(shopId.toString()))
+            check(deleted == 1) { "Shop nahi mili ya pehle hi delete ho chuki hai." }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

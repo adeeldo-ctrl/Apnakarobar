@@ -65,14 +65,20 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     @ReactMethod
     fun updateShop(values: ReadableMap, promise: Promise) {
         try {
-            val shop = values.toShop().copy(
-                id = values.getDouble("id").toLong(),
-                totalSales = values.optionalDouble("totalSales", 0.0),
-                totalPaid = values.optionalDouble("totalPaid", 0.0)
+            val shopId = values.getDouble("id").toLong()
+            require(shopId > 0) { "Shop ID invalid hai." }
+            val existing = database.getShops().firstOrNull { it.id == shopId }
+                ?: error("Shop nahi mili.")
+            val incoming = values.toShop()
+            val shop = incoming.copy(
+                id = shopId,
+                photoPath = if (values.hasKey("photoPath")) incoming.photoPath else existing.photoPath,
+                totalSales = values.optionalDouble("totalSales", existing.totalSales),
+                totalPaid = values.optionalDouble("totalPaid", existing.totalPaid)
             )
-            require(shop.id > 0 && shop.name.isNotBlank()) { "Shop details invalid hain." }
+            require(shop.name.isNotBlank()) { "Shop details invalid hain." }
             validateCoordinates(shop.latitude, shop.longitude)
-            database.updateShop(shop)
+            check(database.updateShop(shop) == 1) { "Shop update nahi hui." }
             promise.resolve(null)
         } catch (error: Exception) { promise.reject("SHOP_UPDATE_FAILED", error.message, error) }
     }
