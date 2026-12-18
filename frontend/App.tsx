@@ -6,9 +6,9 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
   ArrowDownLeft, ArrowUpRight, Bell, ChevronRight, CircleHelp, Compass,
-  LayoutDashboard, MapPin, Moon, Plus, Search, Settings, SlidersHorizontal,
+  LayoutDashboard, MapPin, Moon, Plus, Search, Settings,
   Store, Sun, Wallet, X,
-} from 'lucide-react-native';
+} from './src/components/Icons';
 import {businessStore, Shop, ShopDraft} from './src/native/ApnaKarobar';
 import {palette, radius, spacing} from './src/theme';
 
