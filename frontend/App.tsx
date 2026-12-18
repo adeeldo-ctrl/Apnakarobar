@@ -168,6 +168,9 @@ export default function App() {
   const totalSales = shops.reduce((sum, shop) => sum + shop.totalSales, 0);
   const totalPaid = shops.reduce((sum, shop) => sum + shop.totalPaid, 0);
   const totalDue = shops.reduce((sum, shop) => sum + Math.max(0, shop.totalSales - shop.totalPaid), 0);
+  const inventoryCostValue = products.reduce((sum, product) => sum + product.purchasePrice * product.stockQuantity, 0);
+  const inventoryRetailValue = products.reduce((sum, product) => sum + product.salePrice * product.stockQuantity, 0);
+  const inventoryLowStockCount = products.filter(product => product.isLowStock).length;
 
   const createShop = async () => {
     if (!draft.name.trim()) { Alert.alert('Shop name required', 'Pehle shop ka naam likhein.'); return; }
@@ -347,6 +350,11 @@ export default function App() {
             <Text style={styles.heroTitle}>Inventory,{"\n"}under control.</Text>
             <Text style={styles.heroCaption}>Products and stock movements are saved in this phone's SQLite database.</Text>
             <View style={styles.heroFooter}><Text style={styles.heroFooterText}>{products.length} products · {products.filter(item => item.isLowStock).length} low stock</Text><Wallet size={18} color="#CDE8D7"/></View>
+          </View>
+          <View style={styles.statsGrid}>
+            <View style={styles.statCard}><View style={[styles.statIcon, greenBg]}><Wallet size={16} color={palette.brand}/></View><Text style={styles.statLabel}>Stock cost value</Text><Text style={styles.statValue} numberOfLines={1}>{money(inventoryCostValue)}</Text></View>
+            <View style={styles.statCard}><View style={[styles.statIcon, blueBg]}><TrendingUp size={16} color={palette.blue}/></View><Text style={styles.statLabel}>Retail value</Text><Text style={styles.statValue} numberOfLines={1}>{money(inventoryRetailValue)}</Text></View>
+            <View style={styles.statCard}><View style={[styles.statIcon, amberBg]}><AlertTriangle size={16} color={palette.amber}/></View><Text style={styles.statLabel}>Low stock</Text><Text style={styles.statValue}>{inventoryLowStockCount} products</Text></View>
           </View>
           <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Products</Text><Text style={styles.sectionHint}>{filteredProducts.length} of {products.length}</Text></View>
           <View style={styles.searchBox}><Search size={18} color={palette.muted}/><TextInput value={inventoryQuery} onChangeText={setInventoryQuery} placeholder="Search product, SKU or unit" placeholderTextColor={palette.muted} style={styles.searchInput}/>{inventoryQuery.length > 0 && <Pressable onPress={() => setInventoryQuery('')}><X size={17} color={palette.muted}/></Pressable>}</View>
