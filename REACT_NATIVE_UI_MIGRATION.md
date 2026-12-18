@@ -13,7 +13,7 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 1. React Native Android build and TypeScript app shell: Gradle plugin, autolinking, Hermes, Application host, and a separate non-launcher React Native activity are configured.
 2. Native data bridges: shop CRUD and inventory reads/writes/stock adjustments are implemented and registered in the staged host. Encrypted backup/restore and photo picker bridging remain outstanding.
 3. React Native dashboard, shop directory/search, details, add/edit/delete: UI scaffold and shop SQLite bridge are committed. The Compose screen remains the active launcher.
-4. Map and inventory screens: inventory data bridge exists; the React Native map tab is still a placeholder and no MapLibre native view manager exists yet.
+4. Inventory screen: React Native product list, add/edit forms, low-stock indicators, and stock-in/stock-out actions are connected to the existing local SQLite inventory bridge. The React Native map tab remains a placeholder; no MapLibre native view manager exists yet.
 5. Complete theme polish and loading/error/empty states.
 6. Remove Compose presentation only after feature parity and regression checks.
 
@@ -34,7 +34,7 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 ## Current branch
 - All work is confined to feature/react-native-ui; do not merge to main unless explicitly requested.
 - The React Native Android host is staged, but the old Compose launcher remains active.
-- Shop CRUD, inventory CRUD/stock adjustments, last-known location, and navigation have native bridge methods.
+- Shop CRUD, inventory CRUD/stock adjustments, last-known location, and navigation have native bridge methods. React Native inventory UI is now wired to the product bridge.
 - Encrypted backup/restore bridge and photo picker integration are not exposed to React Native yet.
 - The React Native map screen is a placeholder; native MapLibre view integration and lifecycle handling remain outstanding.
 - Earlier GitHub Actions TypeScript checks passed. No Android Gradle build or device test has been run for this migration.
