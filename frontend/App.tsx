@@ -181,7 +181,7 @@ export default function App() {
   const beginAddShop = () => {
     setEditingShopId(null);
     setSelectedShop(null);
-    setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+    setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: ''});
     setAddVisible(true);
   };
   const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
@@ -354,6 +354,10 @@ export default function App() {
               <Text style={styles.emptyText}>Shop locations local database se map par load hoti hain.</Text>
             </View>
           )}
+          <View style={{position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between', zIndex: 10}}>
+            <ActionButton label="Add shop" kind="primary" icon={<Plus size={16} color="#FFFFFF"/>} onPress={beginAddShop}/>
+            <ActionButton label={locating ? 'Locating…' : 'My location'} kind="secondary" icon={<MapPin size={16} color={palette.brand}/>} onPress={centerOnMyLocation}/>
+          </View>
           <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface}}>
             <Text style={styles.shopMetaText}>{shops.length} saved shop locations · MapLibre</Text>
           </View>
