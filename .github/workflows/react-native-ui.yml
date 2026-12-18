@@ -1,0 +1,31 @@
+name: React Native UI Typecheck
+
+on:
+  push:
+    branches: [ "feature/react-native-ui" ]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/react-native-ui.yml"
+  pull_request:
+    branches: [ "feature/react-native-ui" ]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/react-native-ui.yml"
+  workflow_dispatch:
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript validation
+        run: npm run typecheck
