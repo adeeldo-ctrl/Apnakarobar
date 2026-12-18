@@ -15,11 +15,30 @@ export type Shop = {
 
 export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'>;
 
+export type Product = {
+  id: number;
+  name: string;
+  sku: string;
+  unit: string;
+  purchasePrice: number;
+  salePrice: number;
+  stockQuantity: number;
+  lowStockLevel: number;
+  createdAt: number;
+  isLowStock: boolean;
+};
+
+export type ProductDraft = Omit<Product, 'isLowStock'>;
+
+
 type ApnaKarobarNativeModule = {
   getShops(): Promise<Shop[]>;
   saveShop(shop: ShopDraft): Promise<number>;
   updateShop(shop: Shop): Promise<void>;
   deleteShop(shopId: number): Promise<void>;
+  getProducts(): Promise<Product[]>;
+  saveProduct(product: ProductDraft): Promise<number>;
+  adjustStock(productId: number, quantity: number, type: 'IN' | 'OUT', note: string): Promise<void>;
   getCurrentLocation(): Promise<{latitude: number; longitude: number}>;
   openNavigation(latitude: number, longitude: number, label: string): Promise<void>;
   exportBackup(): Promise<void>;
@@ -49,6 +68,18 @@ export const businessStore = {
   async deleteShop(shopId: number): Promise<void> {
     if (!native) throw new Error('Android data bridge abhi connect nahi hua.');
     return native.deleteShop(shopId);
+  },
+  async getProducts(): Promise<Product[]> {
+    if (!native) return [];
+    return native.getProducts();
+  },
+  async saveProduct(product: ProductDraft): Promise<number> {
+    if (!native) throw new Error('Android inventory bridge abhi connect nahi hua.');
+    return native.saveProduct(product);
+  },
+  async adjustStock(productId: number, quantity: number, type: 'IN' | 'OUT', note = ''): Promise<void> {
+    if (!native) throw new Error('Android inventory bridge abhi connect nahi hua.');
+    return native.adjustStock(productId, quantity, type, note);
   },
   async currentLocation() {
     if (!native) throw new Error('Location service abhi connect nahi hui.');

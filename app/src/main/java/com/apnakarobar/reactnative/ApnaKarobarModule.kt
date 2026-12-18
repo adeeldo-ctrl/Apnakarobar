@@ -9,6 +9,7 @@ import android.net.Uri
 import androidx.core.content.ContextCompat
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
+import com.apnakarobar.data.Product
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
@@ -87,6 +88,64 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     fun deleteShop(shopId: Double, promise: Promise) {
         try { database.deleteShop(shopId.toLong()); promise.resolve(null) }
         catch (error: Exception) { promise.reject("SHOP_DELETE_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun getProducts(promise: Promise) {
+        try {
+            val rows = Arguments.createArray()
+            database.getProducts().forEach { product ->
+                rows.pushMap(Arguments.createMap().apply {
+                    putDouble("id", product.id.toDouble())
+                    putString("name", product.name)
+                    putString("sku", product.sku)
+                    putString("unit", product.unit)
+                    putDouble("purchasePrice", product.purchasePrice)
+                    putDouble("salePrice", product.salePrice)
+                    putDouble("stockQuantity", product.stockQuantity)
+                    putDouble("lowStockLevel", product.lowStockLevel)
+                    putDouble("createdAt", product.createdAt.toDouble())
+                    putBoolean("isLowStock", product.isLowStock)
+                })
+            }
+            promise.resolve(rows)
+        } catch (error: Exception) { promise.reject("PRODUCT_READ_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun saveProduct(values: ReadableMap, promise: Promise) {
+        try {
+            val product = Product(
+                id = values.optionalDouble("id", 0.0).toLong(),
+                name = values.getString("name")?.trim() ?: "",
+                sku = values.getString("sku")?.trim() ?: "",
+                unit = values.getString("unit")?.trim().orEmpty().ifBlank { "pcs" },
+                purchasePrice = values.optionalDouble("purchasePrice", 0.0),
+                salePrice = values.optionalDouble("salePrice", 0.0),
+                stockQuantity = values.optionalDouble("stockQuantity", 0.0),
+                lowStockLevel = values.optionalDouble("lowStockLevel", 0.0),
+                createdAt = values.optionalDouble("createdAt", System.currentTimeMillis().toDouble()).toLong()
+            )
+            require(product.name.isNotBlank()) { "Product name zaroori hai." }
+            require(product.purchasePrice.isFinite() && product.purchasePrice >= 0 &&
+                product.salePrice.isFinite() && product.salePrice >= 0 &&
+                product.stockQuantity.isFinite() && product.stockQuantity >= 0 &&
+                product.lowStockLevel.isFinite() && product.lowStockLevel >= 0) {
+                "Product prices aur stock valid honay chahiye."
+            }
+            promise.resolve(database.saveProduct(product).toDouble())
+        } catch (error: Exception) { promise.reject("PRODUCT_SAVE_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun adjustStock(productId: Double, quantity: Double, type: String, note: String, promise: Promise) {
+        try {
+            require(productId > 0 && productId % 1.0 == 0.0) { "Product ID invalid hai." }
+            require(quantity.isFinite() && quantity > 0) { "Quantity zero se zyada honi chahiye." }
+            require(type == "IN" || type == "OUT") { "Stock movement type invalid hai." }
+            database.adjustStock(productId.toLong(), quantity, type, note)
+            promise.resolve(null)
+        } catch (error: Exception) { promise.reject("STOCK_ADJUST_FAILED", error.message, error) }
     }
 
     @ReactMethod
