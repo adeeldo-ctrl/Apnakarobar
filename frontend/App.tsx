@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {requireNativeComponent} from 'react-native';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,
-  Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
+  Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, ViewProps,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
@@ -15,7 +15,7 @@ import {palette, radius, spacing} from './src/theme';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
-const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<{shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null}>('ApnaKarobarMapView') : null;
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null}>('ApnaKarobarMapView') : null;
 
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
