@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {requireNativeComponent} from 'react-native';
 import {
   ActivityIndicator, Alert, FlatList, Image, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,
-  Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, ViewProps,
+  Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, ViewProps,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
@@ -154,6 +154,15 @@ export default function App() {
 
   useEffect(() => { loadShops(); }, [loadShops]);
   useEffect(() => { if (tab === 'inventory') loadProducts(); }, [tab, loadProducts]);
+
+  const refreshCurrentTab = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([loadShops(), ...(tab === 'inventory' ? [loadProducts()] : [])]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [tab, loadProducts, loadShops]);
 
   const filtered = useMemo(() => shops.filter(shop =>
     [shop.name, shop.owner, shop.phone].some(value => value.toLowerCase().includes(query.toLowerCase()))
@@ -324,7 +333,7 @@ export default function App() {
       </View>
 
       {tab === 'home' || tab === 'shops' ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentTab} tintColor={palette.brand} colors={[palette.brand]}/> }>
           {tab === 'home' && <>
             <View style={styles.hero}>
               <View style={styles.heroTop}><Text style={styles.heroEyebrow}>BUSINESS AT A GLANCE</Text><View style={styles.livePill}><View style={styles.liveDot}/><Text style={styles.liveText}>ON DEVICE</Text></View></View>
