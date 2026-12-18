@@ -10,7 +10,14 @@ plugins {
     id("com.facebook.react.settings")
 }
 extensions.configure<com.facebook.react.ReactSettingsExtension> {
-    autolinkLibrariesFromCommand()
+    autolinkLibrariesFromCommand(
+        workingDirectory = file("frontend"),
+        lockFiles = files(
+            "frontend/package.json",
+            "frontend/package-lock.json",
+            "frontend/react-native.config.js"
+        )
+    )
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

@@ -10,7 +10,7 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 - MapLibre remains native initially so attribution, permitted offline tile downloads, and existing map behavior are preserved.
 
 ## Migration sequence and status
-1. React Native Android build and TypeScript app shell: Gradle plugin, autolinking, Hermes, Application host, and a separate non-launcher React Native activity are now configured.
+1. React Native Android build and TypeScript app shell: Gradle plugin, autolinking, Hermes, Application host, and a separate non-launcher React Native activity are configured.
 2. Native data bridges: shop CRUD and inventory reads/writes/stock adjustments are implemented and registered in the staged host. Encrypted backup/restore and photo picker bridging remain outstanding.
 3. React Native dashboard, shop directory/search, details, add/edit/delete: UI scaffold and shop SQLite bridge are committed. The Compose screen remains the active launcher.
 4. Map and inventory screens: inventory data bridge exists; the React Native map tab is still a placeholder and no MapLibre native view manager exists yet.
@@ -20,6 +20,7 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 ## Safe Android setup
 - Install JavaScript dependencies from the frontend directory before opening/building the Android project (npm install).
 - React Native Gradle plugin resolves from frontend/node_modules/@react-native/gradle-plugin.
+- Autolinking runs with frontend as its working directory; frontend/react-native.config.js points the CLI at this repository's existing app module.
 - Existing Compose MainActivity deliberately remains the exported launcher. ReactNativeActivity is a separate, non-exported entry point for controlled internal testing after an Android build.
 - Do not replace the Compose launcher until database, encrypted backup/restore, photos, GPS, navigation, MapLibre, and inventory behavior have parity and device regression checks pass.
 
