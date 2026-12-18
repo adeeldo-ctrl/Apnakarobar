@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {requireNativeComponent} from 'react-native';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
+  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,
   Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ import {palette, radius, spacing} from './src/theme';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
-const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<{shops: Shop[]}>('ApnaKarobarMapView') : null;
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<{shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null}>('ApnaKarobarMapView') : null;
 
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
@@ -76,6 +76,8 @@ function Field({label, value, onChangeText, keyboardType}: {
 
 export default function App() {
   const [shops, setShops] = useState<Shop[]>([]);
+  const [userLocation, setUserLocation] = useState<{latitude: number; longitude: number} | null>(null);
+  const [locating, setLocating] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productModalVisible, setProductModalVisible] = useState(false);
@@ -100,6 +102,24 @@ export default function App() {
   const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
+
+  const centerOnMyLocation = async () => {
+    if (Platform.OS !== 'android') return;
+    setLocating(true);
+    try {
+      const permission = await PermissionsAndroid.requestMultiple([
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+      ]);
+      const granted = permission[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED ||
+        permission[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+      if (!granted) { Alert.alert('Location permission', 'Map par aapki location dikhane ke liye location permission allow karein.'); return; }
+      const location = await businessStore.currentLocation();
+      setUserLocation(location);
+    } catch (error) {
+      Alert.alert('Location available nahi', error instanceof Error ? error.message : 'GPS on karke dobara koshish karein.');
+    } finally { setLocating(false); }
+  };
 
   const loadProducts = useCallback(async () => {
     setProductsLoading(true);
@@ -327,7 +347,7 @@ export default function App() {
         </ScrollView>
       ) : tab === 'map' ? (
         <View style={{flex: 1, backgroundColor: palette.canvas}}>
-          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops}/> : (
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation}/> : (
             <View style={styles.mapPlaceholder}>
               <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
               <Text style={styles.emptyTitle}>Map Android par available hai</Text>
