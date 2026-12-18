@@ -15,7 +15,7 @@ import {palette, radius, spacing} from './src/theme';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
-const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null}>('ApnaKarobarMapView') : null;
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
 
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
@@ -347,7 +347,7 @@ export default function App() {
         </ScrollView>
       ) : tab === 'map' ? (
         <View style={{flex: 1, backgroundColor: palette.canvas}}>
-          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation}/> : (
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => { const {latitude, longitude} = event.nativeEvent; setEditingShopId(null); setSelectedShop(null); setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: ''}); setAddVisible(true); }}/>: (
             <View style={styles.mapPlaceholder}>
               <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
               <Text style={styles.emptyTitle}>Map Android par available hai</Text>
