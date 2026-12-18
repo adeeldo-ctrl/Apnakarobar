@@ -35,6 +35,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private val mapView: MapView
     private var mapStyle: Style? = null
     private var nativeMap: MapLibreMap? = null
+    private var pendingCenter: LatLng? = null
     private var shops: List<ShopPin> = emptyList()
     private var mapReady = false
 
@@ -64,13 +65,19 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 ))
                 mapReady = true
                 updatePins()
+                pendingCenter?.let { center ->
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(center, 15.0), 650)
+                    pendingCenter = null
+                }
             }
         }
     }
 
     fun centerOn(latitude: Double, longitude: Double) {
         if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return
-        nativeMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), 15.0), 650)
+        val target = LatLng(latitude, longitude)
+        if (!mapReady || nativeMap == null) { pendingCenter = target; return }
+        nativeMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 15.0), 650)
     }
 
     fun setShopPins(values: ReadableArray?) {
