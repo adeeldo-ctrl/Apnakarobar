@@ -41,6 +41,7 @@ type ApnaKarobarNativeModule = {
   adjustStock(productId: number, quantity: number, type: 'IN' | 'OUT', note: string): Promise<void>;
   getCurrentLocation(): Promise<{latitude: number; longitude: number}>;
   openNavigation(latitude: number, longitude: number, label: string): Promise<void>;
+  pickShopPhoto(): Promise<string>;
   exportBackup(password: string): Promise<void>;
   restoreBackup(password: string): Promise<void>;
 };
@@ -88,6 +89,10 @@ export const businessStore = {
   async navigate(shop: Shop) {
     if (!native) throw new Error('Navigation service abhi connect nahi hui.');
     return native.openNavigation(shop.latitude, shop.longitude, shop.name);
+  },
+  async pickShopPhoto(): Promise<string> {
+    if (!native) throw new Error('Photo picker Android par available nahi.');
+    return native.pickShopPhoto();
   },
   async exportBackup(password: string) {
     if (!native) throw new Error('Backup service abhi connect nahi hui.');
