@@ -1,4 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {NativeModules, Platform, requireNativeComponent} from 'react-native';
 import {
   ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform,
   Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View,
@@ -13,6 +14,8 @@ import {businessStore, Product, ProductDraft, Shop, ShopDraft} from './src/nativ
 import {palette, radius, spacing} from './src/theme';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
+
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<{shops: Shop[]}>('ApnaKarobarMapView') : null;
 
 const money = (amount: number) => 'Rs ' + Math.round(amount).toLocaleString('en-PK');
 
@@ -323,11 +326,17 @@ export default function App() {
           <View style={styles.footerNote}><CircleHelp size={15} color={palette.muted}/><Text style={styles.footerNoteText}>Stock changes are recorded through the existing native inventory database.</Text></View>
         </ScrollView>
       ) : tab === 'map' ? (
-        <View style={styles.mapPlaceholder}>
-          <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
-          <Text style={styles.emptyTitle}>Your shop map</Text>
-          <Text style={styles.emptyText}>The existing native MapLibre map will be connected here, including shop pins, current location and offline map areas.</Text>
-          <ActionButton label="View saved shops" kind="secondary" onPress={() => setTab('shops')}/>
+        <View style={{flex: 1, backgroundColor: palette.canvas}}>
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops}/> : (
+            <View style={styles.mapPlaceholder}>
+              <View style={styles.mapPlaceholderIcon}><Compass size={34} color={palette.brand}/></View>
+              <Text style={styles.emptyTitle}>Map Android par available hai</Text>
+              <Text style={styles.emptyText}>Shop locations local database se map par load hoti hain.</Text>
+            </View>
+          )}
+          <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface}}>
+            <Text style={styles.shopMetaText}>{shops.length} saved shop locations · MapLibre</Text>
+          </View>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content}>

@@ -299,5 +299,6 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
 class ApnaKarobarReactPackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
         listOf(ApnaKarobarModule(reactContext))
-    override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+    override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
+        listOf(ApnaKarobarMapViewManager())
 }
