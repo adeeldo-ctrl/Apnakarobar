@@ -79,6 +79,9 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [dark, setDark] = useState(false);
   const [addVisible, setAddVisible] = useState(false);
+  const [detailVisible, setDetailVisible] = useState(false);
+  const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
+  const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
 
@@ -116,13 +119,45 @@ export default function App() {
     }
     setSaving(true);
     try {
-      await businessStore.saveShop(payload);
+      if (editingShopId !== null && selectedShop) {
+        await businessStore.updateShop({...selectedShop, ...payload, id: editingShopId});
+      } else {
+        await businessStore.saveShop(payload);
+      }
       setAddVisible(false);
+      setEditingShopId(null);
+      setSelectedShop(null);
       setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: ''});
       await loadShops();
     } catch (error) {
       Alert.alert('Shop save nahi hui', error instanceof Error ? error.message : 'Android data bridge connect hone ke baad save chalega.');
     } finally { setSaving(false); }
+  };
+
+  const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
+  const editSelectedShop = () => {
+    if (!selectedShop) return;
+    setDraft({
+      name: selectedShop.name, owner: selectedShop.owner, phone: selectedShop.phone,
+      latitude: String(selectedShop.latitude), longitude: String(selectedShop.longitude), notes: selectedShop.notes,
+    });
+    setEditingShopId(selectedShop.id);
+    setDetailVisible(false);
+    setAddVisible(true);
+  };
+  const removeSelectedShop = () => {
+    if (!selectedShop) return;
+    Alert.alert('Delete shop?', 'Is shop ka ledger bhi delete ho jayega. Yeh action undo nahi ho sakta.', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Delete', style: 'destructive', onPress: async () => {
+        try {
+          await businessStore.deleteShop(selectedShop.id);
+          setDetailVisible(false); setSelectedShop(null); await loadShops();
+        } catch (error) {
+          Alert.alert('Delete nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.');
+        }
+      }},
+    ]);
   };
 
   const pageTitle = tab === 'home' ? 'Overview' : tab === 'shops' ? 'My shops' : tab === 'map' ? 'Shop map' : 'Settings';
@@ -170,7 +205,7 @@ export default function App() {
               <Text style={styles.emptyText}>{query ? 'Search with another name or phone number.' : 'Save your first shop and keep its location and customer details together.'}</Text>
               {!query && <ActionButton label="Add your first shop" icon={<Plus size={17} color="#FFFFFF"/>} onPress={() => setAddVisible(true)}/>}
             </View> : <FlatList data={tab === 'home' ? filtered.slice(0, 4) : filtered} keyExtractor={item => String(item.id)}
-              scrollEnabled={false} renderItem={({item}) => <ShopCard shop={item} onPress={() => Alert.alert(item.name, item.phone || 'No phone number saved')}/>}
+              scrollEnabled={false} renderItem={({item}) => <ShopCard shop={item} onPress={() => openShop(item)}/>}
               ItemSeparatorComponent={() => <View style={{height: 9}}/>}/>
           }
           <View style={styles.footerNote}><CircleHelp size={15} color={palette.muted}/><Text style={styles.footerNoteText}>Need help? Your records remain stored locally on your device.</Text></View>
@@ -219,18 +254,50 @@ export default function App() {
           <Pressable style={styles.modalScrim} onPress={() => setAddVisible(false)}/>
           <View style={styles.sheet}>
             <View style={styles.sheetHandle}/>
-            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>Add new shop</Text><Text style={styles.sheetSub}>Save a business to your local directory</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{editingShopId === null ? 'Add new shop' : 'Edit shop'}</Text><Text style={styles.sheetSub}>{editingShopId === null ? 'Save a business to your local directory' : 'Update this shop record on your phone'}</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
             <ScrollView keyboardShouldPersistTaps="handled">
               <Field label="Shop name *" value={draft.name} onChangeText={name => setDraft({...draft, name})}/>
               <Field label="Owner name" value={draft.owner} onChangeText={owner => setDraft({...draft, owner})}/>
               <Field label="Phone number" value={draft.phone} keyboardType="phone-pad" onChangeText={phone => setDraft({...draft, phone})}/>
               <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="Latitude" value={draft.latitude} keyboardType="decimal-pad" onChangeText={latitude => setDraft({...draft, latitude})}/></View><View style={{flex: 1}}><Field label="Longitude" value={draft.longitude} keyboardType="decimal-pad" onChangeText={longitude => setDraft({...draft, longitude})}/></View></View>
               <Field label="Notes" value={draft.notes} onChangeText={notes => setDraft({...draft, notes})}/>
-              <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setAddVisible(false)}/><View style={{flex: 1}}/><ActionButton label={saving ? 'Saving…' : 'Save shop'} onPress={createShop} icon={saving ? <ActivityIndicator size="small" color="#FFFFFF"/> : <Plus size={16} color="#FFFFFF"/>}/></View>
+              <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setAddVisible(false)}/><View style={{flex: 1}}/><ActionButton label={saving ? 'Saving…' : editingShopId === null ? 'Save shop' : 'Update shop'} onPress={createShop} icon={saving ? <ActivityIndicator size="small" color="#FFFFFF"/> : <Plus size={16} color="#FFFFFF"/>}/></View>
               {!businessStore.isAvailable && <Text style={styles.bridgeHint}>Native database bridge is not connected yet. Existing Kotlin storage will be linked before this screen replaces the current app.</Text>}
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={detailVisible && selectedShop !== null} animationType="slide" transparent onRequestClose={() => setDetailVisible(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.modalScrim} onPress={() => setDetailVisible(false)}/>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle}/>
+            <View style={styles.sheetHeader}>
+              <View style={{flex: 1}}>
+                <Text style={styles.sheetTitle}>{selectedShop?.name || 'Shop details'}</Text>
+                <Text style={styles.sheetSub}>{selectedShop?.owner || 'Business record'}</Text>
+              </View>
+              <Pressable onPress={() => setDetailVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable>
+            </View>
+            {selectedShop && <View>
+              <View style={styles.detailRow}><Text style={styles.fieldLabel}>Phone</Text><Text style={styles.detailValue}>{selectedShop.phone || 'Not added'}</Text></View>
+              <View style={styles.detailRow}><Text style={styles.fieldLabel}>Location</Text><Text style={styles.detailValue}>{selectedShop.latitude.toFixed(5)}, {selectedShop.longitude.toFixed(5)}</Text></View>
+              <View style={styles.detailRow}><Text style={styles.fieldLabel}>Total sales</Text><Text style={styles.detailValue}>{money(selectedShop.totalSales)}</Text></View>
+              <View style={styles.detailRow}><Text style={styles.fieldLabel}>Received</Text><Text style={styles.detailValue}>{money(selectedShop.totalPaid)}</Text></View>
+              <View style={styles.detailRow}><Text style={styles.fieldLabel}>Outstanding</Text><Text style={[styles.detailValue, {color: palette.amber}]}>{money(Math.max(0, selectedShop.totalSales - selectedShop.totalPaid))}</Text></View>
+              {!!selectedShop.notes && <View style={styles.detailRow}><Text style={styles.fieldLabel}>Notes</Text><Text style={styles.detailValue}>{selectedShop.notes}</Text></View>}
+              <View style={styles.detailActions}>
+                <ActionButton label="Navigate" onPress={async () => {
+                  try { await businessStore.navigate(selectedShop); }
+                  catch (error) { Alert.alert('Navigation unavailable', error instanceof Error ? error.message : 'Navigation service open nahi hui.'); }
+                }} icon={<Compass size={16} color="#FFFFFF"/>}/>
+                <ActionButton label="Edit" kind="secondary" onPress={editSelectedShop}/>
+                <ActionButton label="Delete" kind="danger" onPress={removeSelectedShop}/>
+              </View>
+            </View>}
+          </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -317,6 +384,9 @@ const styles = StyleSheet.create({
   fieldLabel: {fontSize: 10, fontWeight: '700', color: palette.ink, marginBottom: 6},
   field: {height: 46, borderRadius: 12, borderWidth: 1, borderColor: palette.line, paddingHorizontal: 13, color: palette.ink, fontSize: 12, backgroundColor: '#FBFCFB'},
   fieldRow: {flexDirection: 'row', gap: 10},
+  detailRow: {paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: palette.line, gap: 4},
+  detailValue: {fontSize: 12, fontWeight: '700', color: palette.ink},
+  detailActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 18},
   sheetActions: {flexDirection: 'row', alignItems: 'center', marginTop: 9, marginBottom: 10, gap: 9},
   bridgeHint: {fontSize: 10, lineHeight: 15, color: palette.amber, backgroundColor: '#FBF2E3', borderRadius: 10, padding: 10, marginTop: 4},
 });
