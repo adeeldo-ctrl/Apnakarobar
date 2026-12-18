@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(appContext), ActivityEventListener {
 
+    private var pendingPhotoPromise: Promise? = null
     private var pendingBackupPromise: Promise? = null
     private var pendingBackupPassword: CharArray? = null
     private var pendingBackupIsRestore = false
@@ -39,6 +40,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     init { appContext.addActivityEventListener(this) }
 
     companion object {
+        private const val REQUEST_PICK_SHOP_PHOTO = 9410
         private const val REQUEST_CREATE_BACKUP = 9411
         private const val REQUEST_RESTORE_BACKUP = 9412
         private val backupExecutor = Executors.newSingleThreadExecutor()
@@ -165,6 +167,24 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun pickShopPhoto(promise: Promise) {
+        try {
+            val activity = currentActivity ?: error("Photo select karne ke liye app activity available nahi.")
+            check(pendingPhotoPromise == null) { "Pehli photo selection complete karein." }
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            pendingPhotoPromise = promise
+            activity.runOnUiThread {
+                try { activity.startActivityForResult(intent, REQUEST_PICK_SHOP_PHOTO) }
+                catch (error: Exception) { pendingPhotoPromise = null; promise.reject("PHOTO_PICKER_FAILED", error.message, error) }
+            }
+        } catch (error: Exception) { pendingPhotoPromise = null; promise.reject("PHOTO_PICKER_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
     fun exportBackup(password: String, promise: Promise) {
         launchBackupPicker(password, promise, restore = false)
     }
@@ -211,6 +231,17 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     }
 
     override fun onActivityResult(activity: Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQUEST_PICK_SHOP_PHOTO) {
+            val photoPromise = pendingPhotoPromise ?: return
+            pendingPhotoPromise = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) { photoPromise.reject("PHOTO_PICK_CANCELLED", "Photo selection cancel kar di gayi."); return }
+            try {
+                activity?.contentResolver?.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                photoPromise.resolve(uri.toString())
+            } catch (error: Exception) { photoPromise.reject("PHOTO_PICK_FAILED", error.message, error) }
+            return
+        }
         if (requestCode != REQUEST_CREATE_BACKUP && requestCode != REQUEST_RESTORE_BACKUP) return
         val promise = pendingBackupPromise ?: return
         val password = pendingBackupPassword
