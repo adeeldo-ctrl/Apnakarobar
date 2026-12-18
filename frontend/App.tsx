@@ -45,7 +45,7 @@ function ShopCard({shop, onPress}: {shop: Shop; onPress: () => void}) {
   const due = Math.max(0, shop.totalSales - shop.totalPaid);
   return (
     <Pressable onPress={onPress} style={({pressed}) => [styles.shopCard, pressed && styles.pressed]}>
-      <View style={styles.shopAvatar}><Store size={20} color={palette.brand}/></View>
+      {shop.photoPath ? <Image source={{uri: shop.photoPath}} style={[styles.shopAvatar, {overflow: 'hidden'}]}/> : <View style={styles.shopAvatar}><Store size={20} color={palette.brand}/></View>}
       <View style={styles.shopInfo}>
         <Text style={styles.shopName} numberOfLines={1}>{shop.name || 'Unnamed shop'}</Text>
         <Text style={styles.shopOwner} numberOfLines={1}>{shop.owner || shop.phone || 'Contact details not added'}</Text>
