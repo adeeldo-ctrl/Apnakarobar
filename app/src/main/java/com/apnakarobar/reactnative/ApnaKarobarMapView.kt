@@ -10,6 +10,8 @@ import com.facebook.react.uimanager.annotations.ReactProp
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -32,6 +34,7 @@ import org.maplibre.geojson.Point
 class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private val mapView: MapView
     private var mapStyle: Style? = null
+    private var nativeMap: MapLibreMap? = null
     private var shops: List<ShopPin> = emptyList()
     private var mapReady = false
 
@@ -45,6 +48,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
         mapView.onStart()
         mapView.onResume()
         mapView.getMapAsync { map ->
+            nativeMap = map
             map.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(24.8607, 67.0011)).zoom(11.0).build()
             map.setStyle("https://tiles.openfreemap.org/styles/liberty") { style ->
@@ -62,6 +66,11 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 updatePins()
             }
         }
+    }
+
+    fun centerOn(latitude: Double, longitude: Double) {
+        if (!latitude.isFinite() || !longitude.isFinite() || latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return
+        nativeMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latitude, longitude), 15.0), 650)
     }
 
     fun setShopPins(values: ReadableArray?) {
@@ -100,6 +109,11 @@ class ApnaKarobarMapViewManager : SimpleViewManager<ApnaKarobarMapView>() {
     override fun createViewInstance(context: ThemedReactContext) = ApnaKarobarMapView(context)
     @ReactProp(name = "shops")
     fun setShops(view: ApnaKarobarMapView, shops: ReadableArray?) = view.setShopPins(shops)
+    @ReactProp(name = "userLocation")
+    fun setUserLocation(view: ApnaKarobarMapView, location: com.facebook.react.bridge.ReadableMap?) {
+        if (location == null || location.isNull("latitude") || location.isNull("longitude")) return
+        view.centerOn(location.getDouble("latitude"), location.getDouble("longitude"))
+    }
     override fun onDropViewInstance(view: ApnaKarobarMapView) {
         view.dispose()
         super.onDropViewInstance(view)
