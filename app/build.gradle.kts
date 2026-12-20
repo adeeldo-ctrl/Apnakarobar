@@ -9,7 +9,7 @@ react {
     root = file("../frontend")
     entryFile = file("../frontend/index.js")
     // Embed the JS bundle in debug APKs so they launch without a Metro server.
-    debuggableVariants = []
+    debuggableVariants.set(emptyList())
     autolinkLibrariesWithApp()
 }
 
