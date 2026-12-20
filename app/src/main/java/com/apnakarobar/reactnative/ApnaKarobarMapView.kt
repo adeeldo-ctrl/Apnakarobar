@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Point
+import android.graphics.Point as AndroidPoint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -40,7 +40,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.Point
+import org.maplibre.geojson.Point as GeoJsonPoint
 
 /** MapLibre-backed React Native view. Shop data is passed from the on-device SQLite bridge. */
 class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
@@ -58,7 +58,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private val longPressRunnable = Runnable {
         val map = nativeMap ?: return@Runnable
         if (!mapReady) return@Runnable
-        val point = map.projection.fromScreenLocation(Point(pressStartX.toInt(), pressStartY.toInt()))
+        val point = map.projection.fromScreenLocation(AndroidPoint(pressStartX.toInt(), pressStartY.toInt()))
         pendingPoint = point
         (context as? ThemedReactContext)?.getJSModule(RCTEventEmitter::class.java)
             ?.receiveEvent(id, "topMapLongPress", Arguments.createMap().apply {
@@ -223,7 +223,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
 
     private fun updatePendingPin() {
         val point = pendingPoint ?: return
-        val feature = Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude))
+        val feature = Feature.fromGeometry(GeoJsonPoint.fromLngLat(point.longitude, point.latitude))
         (mapStyle?.getSource("ak-pending") as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeature(feature))
     }
