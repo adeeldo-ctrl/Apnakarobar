@@ -213,7 +213,7 @@ export default function App() {
   const beginAddShop = () => {
     setEditingShopId(null);
     setSelectedShop(null);
-    setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: '', photoPath: null});
+    setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: '', photoPath: null, category: 'other'});
     setAddVisible(true);
   };
   const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
@@ -410,7 +410,7 @@ export default function App() {
             const {latitude, longitude} = event.nativeEvent;
             setEditingShopId(null);
             setSelectedShop(null);
-            setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null});
+            setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null, category: 'other'});
             setAddVisible(true);
           }}/>: (
             <View style={styles.mapPlaceholder}>
