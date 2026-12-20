@@ -169,7 +169,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     @ReactMethod
     fun pickShopPhoto(promise: Promise) {
         try {
-            val activity = currentActivity ?: error("Photo select karne ke liye app activity available nahi.")
+            val activity = appContext.currentActivity ?: error("Photo select karne ke liye app activity available nahi.")
             check(pendingPhotoPromise == null) { "Pehli photo selection complete karein." }
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -197,7 +197,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     private fun launchBackupPicker(password: String, promise: Promise, restore: Boolean) {
         try {
             require(password.length >= 8) { "Password kam az kam 8 characters ka hona chahiye." }
-            val activity = currentActivity ?: error("File picker kholne ke liye app activity available nahi.")
+            val activity = appContext.currentActivity ?: error("File picker kholne ke liye app activity available nahi.")
             check(pendingBackupPromise == null) { "Pehle wali backup request complete karein." }
             val intent = if (restore) {
                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -230,7 +230,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
         }
     }
 
-    override fun onActivityResult(activity: Activity?, requestCode: Int, resultCode: Int, data: Intent?) {
+    override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == REQUEST_PICK_SHOP_PHOTO) {
             val photoPromise = pendingPhotoPromise ?: return
             pendingPhotoPromise = null
@@ -270,7 +270,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
         }
     }
 
-    override fun onNewIntent(intent: Intent?) = Unit
+    override fun onNewIntent(intent: Intent) = Unit
 
     private fun clearPendingBackup() {
         pendingBackupPassword?.fill(0.toChar())
