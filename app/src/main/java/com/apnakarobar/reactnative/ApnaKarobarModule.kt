@@ -63,6 +63,7 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
                     putDouble("longitude", shop.longitude)
                     putString("notes", shop.notes)
                     if (shop.photoPath == null) putNull("photoPath") else putString("photoPath", shop.photoPath)
+                    putString("category", shop.category)
                     putDouble("totalSales", shop.totalSales)
                     putDouble("totalPaid", shop.totalPaid)
                 })
@@ -314,7 +315,8 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
         phone = getString("phone") ?: "", latitude = getDouble("latitude"),
         longitude = getDouble("longitude"),
         notes = if (hasKey("notes") && !isNull("notes")) getString("notes") ?: "" else "",
-        photoPath = if (hasKey("photoPath") && !isNull("photoPath")) getString("photoPath") else null
+        photoPath = if (hasKey("photoPath") && !isNull("photoPath")) getString("photoPath") else null,
+        category = if (hasKey("category") && !isNull("category")) getString("category") ?: "other" else "other"
     )
 
     private fun ReadableMap.optionalDouble(key: String, fallback: Double): Double =
