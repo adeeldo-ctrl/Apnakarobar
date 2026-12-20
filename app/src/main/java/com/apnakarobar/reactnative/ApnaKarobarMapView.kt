@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Point as AndroidPoint
+import android.graphics.PointF
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -58,7 +58,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private val longPressRunnable = Runnable {
         val map = nativeMap ?: return@Runnable
         if (!mapReady) return@Runnable
-        val point = map.projection.fromScreenLocation(AndroidPoint(pressStartX.toInt(), pressStartY.toInt()))
+        val point = map.projection.fromScreenLocation(PointF(pressStartX, pressStartY))
         pendingPoint = point
         (context as? ThemedReactContext)?.getJSModule(RCTEventEmitter::class.java)
             ?.receiveEvent(id, "topMapLongPress", Arguments.createMap().apply {
@@ -231,7 +231,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private fun updatePins() {
         if (!mapReady) return
         val features = shops.map { shop ->
-            Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
+            Feature.fromGeometry(GeoJsonPoint.fromLngLat(shop.longitude, shop.latitude)).apply {
                 addStringProperty("name", shop.name)
                 addStringProperty("icon", "ak-shop-${shop.category.takeIf { categoryIcons.containsKey(it) } ?: "other"}")
             }
