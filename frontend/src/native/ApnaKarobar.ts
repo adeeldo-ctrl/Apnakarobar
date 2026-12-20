@@ -11,9 +11,10 @@ export type Shop = {
   totalSales: number;
   totalPaid: number;
   photoPath?: string | null;
+  category: string;
 };
 
-export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'> & {photoPath?: string | null};
+export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'> & {photoPath?: string | null; category: string};
 
 export type Product = {
   id: number;
