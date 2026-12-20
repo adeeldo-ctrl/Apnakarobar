@@ -15,7 +15,7 @@ import {palette, radius, spacing} from './src/theme';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
-const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void; onMapLongPress?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
 
 const distanceMeters = (aLat: number, aLon: number, bLat: number, bLon: number) => {
   const toRadians = (value: number) => value * Math.PI / 180;
@@ -404,7 +404,9 @@ export default function App() {
             const nearestShop = shops
               .map(shop => ({shop, distance: distanceMeters(latitude, longitude, shop.latitude, shop.longitude)}))
               .sort((a, b) => a.distance - b.distance)[0];
-            if (nearestShop && nearestShop.distance <= 60) { openShop(nearestShop.shop); return; }
+            if (nearestShop && nearestShop.distance <= 60) openShop(nearestShop.shop);
+          }} onMapLongPress={event => {
+            const {latitude, longitude} = event.nativeEvent;
             setEditingShopId(null);
             setSelectedShop(null);
             setDraft({name: '', owner: '', phone: '', latitude: latitude.toFixed(6), longitude: longitude.toFixed(6), notes: '', photoPath: null});
@@ -421,7 +423,7 @@ export default function App() {
             <ActionButton label={locating ? 'Locating…' : 'My location'} kind="secondary" icon={<MapPin size={16} color={palette.brand}/>} onPress={centerOnMyLocation}/>
           </View>
           <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface}}>
-            <Text style={styles.shopMetaText}>{shops.length} saved shop locations · MapLibre</Text>
+            <Text style={styles.shopMetaText}>Map par 3 seconds press karein to red pin lagay aur shop save karein · {shops.length} saved shops</Text>
           </View>
         </View>
       ) : (
@@ -554,7 +556,7 @@ export default function App() {
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Outstanding</Text><Text style={[styles.detailValue, {color: palette.amber}]}>{money(Math.max(0, selectedShop.totalSales - selectedShop.totalPaid))}</Text></View>
               {!!selectedShop.notes && <View style={styles.detailRow}><Text style={styles.fieldLabel}>Notes</Text><Text style={styles.detailValue}>{selectedShop.notes}</Text></View>}
               <View style={styles.detailActions}>
-                <ActionButton label="Navigate" onPress={async () => {
+                <ActionButton label="Directions" onPress={async () => {
                   try { await businessStore.navigate(selectedShop); }
                   catch (error) { Alert.alert('Navigation unavailable', error instanceof Error ? error.message : 'Navigation service open nahi hui.'); }
                 }} icon={<Compass size={16} color="#FFFFFF"/>}/>
