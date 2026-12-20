@@ -8,6 +8,8 @@ plugins {
 react {
     root = file("../frontend")
     entryFile = file("../frontend/index.js")
+    // Embed the JS bundle in debug APKs so they launch without a Metro server.
+    debuggableVariants = []
     autolinkLibrariesWithApp()
 }
 
@@ -41,6 +43,7 @@ android {
 
 dependencies {
     implementation("com.facebook.react:react-android")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     val hermesEnabled = (project.findProperty("hermesEnabled") as String?)?.toBoolean() ?: true
     if (hermesEnabled) implementation("com.facebook.react:hermes-android")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
