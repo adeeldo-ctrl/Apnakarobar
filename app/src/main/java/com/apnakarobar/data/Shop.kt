@@ -9,6 +9,7 @@ data class Shop(
     val longitude: Double,
     val notes: String = "",
     val photoPath: String? = null,
+    val category: String = "other",
     val totalSales: Double = 0.0,
     val totalPaid: Double = 0.0,
     val createdAt: Long = System.currentTimeMillis()
