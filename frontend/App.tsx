@@ -12,6 +12,7 @@ import {
 } from './src/components/Icons';
 import {businessStore, Product, ProductDraft, Shop, ShopDraft} from './src/native/ApnaKarobar';
 import {palette, radius, spacing} from './src/theme';
+import {SHOP_CATEGORIES, getShopCategory} from './src/data/shopCategories';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
@@ -54,10 +55,10 @@ function ShopCard({shop, onPress}: {shop: Shop; onPress: () => void}) {
   const due = Math.max(0, shop.totalSales - shop.totalPaid);
   return (
     <Pressable onPress={onPress} style={({pressed}) => [styles.shopCard, pressed && styles.pressed]}>
-      {shop.photoPath ? <Image source={{uri: shop.photoPath}} style={[styles.shopAvatar, {overflow: 'hidden'}]}/> : <View style={styles.shopAvatar}><Store size={20} color={palette.brand}/></View>}
+      {shop.photoPath ? <Image source={{uri: shop.photoPath}} style={[styles.shopAvatar, {overflow: 'hidden'}]}/> : <View style={styles.shopAvatar}><Text style={{fontSize: 23}}>{getShopCategory(shop.category).emoji}</Text></View>}
       <View style={styles.shopInfo}>
         <Text style={styles.shopName} numberOfLines={1}>{shop.name || 'Unnamed shop'}</Text>
-        <Text style={styles.shopOwner} numberOfLines={1}>{shop.owner || shop.phone || 'Contact details not added'}</Text>
+        <Text style={styles.shopOwner} numberOfLines={1}>{getShopCategory(shop.category).label} · {shop.owner || shop.phone || 'Contact details not added'}</Text>
         <View style={styles.shopMeta}>
           <MapPin size={12} color={palette.muted}/>
           <Text style={styles.shopMetaText}>{shop.latitude.toFixed(4)}, {shop.longitude.toFixed(4)}</Text>
@@ -113,7 +114,7 @@ export default function App() {
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
   const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
-  const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null as string | null});
+  const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null as string | null, category: 'other'});
 
   const centerOnMyLocation = async () => {
     if (Platform.OS !== 'android') return;
@@ -186,7 +187,7 @@ export default function App() {
     if (!draft.name.trim()) { Alert.alert('Shop name required', 'Pehle shop ka naam likhein.'); return; }
     const payload: ShopDraft = {
       name: draft.name.trim(), owner: draft.owner.trim(), phone: draft.phone.trim(),
-      latitude: Number(draft.latitude), longitude: Number(draft.longitude), notes: draft.notes.trim(), photoPath: draft.photoPath,
+      latitude: Number(draft.latitude), longitude: Number(draft.longitude), notes: draft.notes.trim(), photoPath: draft.photoPath, category: draft.category,
     };
     if (!Number.isFinite(payload.latitude) || !Number.isFinite(payload.longitude) ||
         Math.abs(payload.latitude) > 90 || Math.abs(payload.longitude) > 180) {
@@ -202,7 +203,7 @@ export default function App() {
       setAddVisible(false);
       setEditingShopId(null);
       setSelectedShop(null);
-      setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null});
+      setDraft({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null, category: 'other'});
       await loadShops();
     } catch (error) {
       Alert.alert('Shop save nahi hui', error instanceof Error ? error.message : 'Android data bridge connect hone ke baad save chalega.');
@@ -220,7 +221,7 @@ export default function App() {
     if (!selectedShop) return;
     setDraft({
       name: selectedShop.name, owner: selectedShop.owner, phone: selectedShop.phone,
-      latitude: String(selectedShop.latitude), longitude: String(selectedShop.longitude), notes: selectedShop.notes, photoPath: selectedShop.photoPath ?? null,
+      latitude: String(selectedShop.latitude), longitude: String(selectedShop.longitude), notes: selectedShop.notes, photoPath: selectedShop.photoPath ?? null, category: selectedShop.category ?? 'other',
     });
     setEditingShopId(selectedShop.id);
     setDetailVisible(false);
@@ -523,7 +524,15 @@ export default function App() {
             <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{editingShopId === null ? 'Add new shop' : 'Edit shop'}</Text><Text style={styles.sheetSub}>{editingShopId === null ? 'Save a business to your local directory' : 'Update this shop record on your phone'}</Text></View><Pressable onPress={() => setAddVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
             <ScrollView keyboardShouldPersistTaps="handled">
               <View style={{flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12}}>{draft.photoPath ? <Image source={{uri: draft.photoPath}} style={{width: 64, height: 64, borderRadius: 14}}/> : <View style={[styles.shopAvatar, {width: 64, height: 64}]}><Store size={25} color={palette.brand}/></View>}<View style={{flex: 1}}><Text style={styles.fieldLabel}>Shop photo</Text><Text style={styles.shopMetaText}>Phone se image select karein</Text><View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 5}}><ActionButton label={draft.photoPath ? 'Change photo' : 'Choose photo'} kind="secondary" onPress={async () => {try {const photoPath = await businessStore.pickShopPhoto(); setDraft(current => ({...current, photoPath}));} catch (error) {if (!(error instanceof Error) || !error.message.toLowerCase().includes('cancel')) Alert.alert('Photo select nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.');}}}/>{!!draft.photoPath && <ActionButton label="Remove" kind="quiet" onPress={() => setDraft(current => ({...current, photoPath: null}))}/>}</View></View></View>
-              <Field label="Shop name *" value={draft.name} onChangeText={name => setDraft({...draft, name})}/>
+              <View style={{marginBottom: 14}}>
+<Text style={styles.fieldLabel}>Shop category · 50 icons</Text>
+<View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 8}}>
+{SHOP_CATEGORIES.map(category => <Pressable key={category.id} onPress={() => setDraft(current => ({...current, category: category.id}))} style={{width: '18%', minWidth: 54, alignItems: 'center', paddingVertical: 9, borderRadius: 12, borderWidth: draft.category === category.id ? 2 : 1, borderColor: draft.category === category.id ? palette.brand : palette.line, backgroundColor: draft.category === category.id ? '#E8F3EC' : palette.surface}}>
+<Text style={{fontSize: 23}}>{category.emoji}</Text><Text numberOfLines={2} style={{fontSize: 9, color: palette.ink, textAlign: 'center', marginTop: 4}}>{category.label}</Text>
+</Pressable>)}
+</View></View>
+
+<Field label="Shop name *" value={draft.name} onChangeText={name => setDraft({...draft, name})}/>
               <Field label="Owner name" value={draft.owner} onChangeText={owner => setDraft({...draft, owner})}/>
               <Field label="Phone number" value={draft.phone} keyboardType="phone-pad" onChangeText={phone => setDraft({...draft, phone})}/>
               <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="Latitude" value={draft.latitude} keyboardType="decimal-pad" onChangeText={latitude => setDraft({...draft, latitude})}/></View><View style={{flex: 1}}><Field label="Longitude" value={draft.longitude} keyboardType="decimal-pad" onChangeText={longitude => setDraft({...draft, longitude})}/></View></View>
