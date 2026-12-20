@@ -45,3 +45,8 @@ Move the Apna Karobar presentation layer from Jetpack Compose to React Native wh
 - The native bridge delegates to the existing AES-GCM/PBKDF2 `BackupManager`; backup files remain user-selected and are not uploaded.
 - Restore merges matching records and adds missing records using the existing SQLite restore implementation; it is not a wipe-and-replace operation.
 - Android/Kotlin integration still requires a device build and runtime test before the React Native activity can replace Compose.
+
+
+### Android build correction
+
+The MapLibre view implementation and its manager live together in `ApnaKarobarMapView.kt`. No second manager declaration should be added; the duplicate experimental manager file was removed after the Android compiler reported duplicate class declarations. The Android debug APK workflow is the source of build verification.
