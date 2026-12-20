@@ -69,7 +69,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
         longPressTriggered = true
     }
 
-    data class ShopPin(val name: String, val latitude: Double, val longitude: Double)
+    data class ShopPin(val name: String, val category: String, val latitude: Double, val longitude: Double)
 
     init {
         MapLibre.getInstance(context.applicationContext, "", WellKnownTileServer.MapLibre)
@@ -104,9 +104,9 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 mapStyle = style
                 style.addSource(GeoJsonSource("ak-shops", FeatureCollection.fromFeatures(emptyList<Feature>())))
                 style.addSource(GeoJsonSource("ak-pending", FeatureCollection.fromFeatures(emptyList<Feature>())))
-                style.addImage("ak-shop-icon", createShopIcon())
+                categoryIcons.forEach { (category, emoji) -> style.addImage("ak-shop-$category", createCategoryIcon(emoji)) }
                 style.addLayer(SymbolLayer("ak-shop-points", "ak-shops").withProperties(
-                    iconImage("ak-shop-icon"), iconAllowOverlap(true)
+                    iconImage("{icon}"), iconAllowOverlap(true)
                 ))
                 style.addLayer(CircleLayer("ak-pending-dot", "ak-pending").withProperties(
                     circleColor("#E53935"), circleRadius(9f),
@@ -149,24 +149,75 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 val lat = item.getDouble("latitude")
                 val lon = item.getDouble("longitude")
                 if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return@runCatching null
-                ShopPin(item.getString("name") ?: "Shop", lat, lon)
+                ShopPin(item.getString("name") ?: "Shop", item.getString("category") ?: "other", lat, lon)
             }.getOrNull()
         }
         updatePins()
     }
 
-    private fun createShopIcon(): Bitmap {
+    private val categoryIcons = mapOf(
+        "grocery" to "🛒",
+        "supermarket" to "🏬",
+        "bakery" to "🥐",
+        "sweets" to "🍬",
+        "restaurant" to "🍽️",
+        "cafe" to "☕",
+        "fast-food" to "🍔",
+        "fruit" to "🍎",
+        "vegetables" to "🥦",
+        "meat" to "🥩",
+        "fish" to "🐟",
+        "dairy" to "🥛",
+        "medical" to "💊",
+        "clinic" to "🩺",
+        "mobile" to "📱",
+        "electronics" to "🔌",
+        "computer" to "💻",
+        "hardware" to "🔧",
+        "paint" to "🎨",
+        "auto-parts" to "🚗",
+        "motorcycle" to "🏍️",
+        "tyres" to "🛞",
+        "petrol" to "⛽",
+        "clothing" to "👕",
+        "shoes" to "👟",
+        "cosmetics" to "💄",
+        "jewellery" to "💍",
+        "optical" to "👓",
+        "books" to "📚",
+        "toys" to "🧸",
+        "furniture" to "🛋️",
+        "home" to "🏠",
+        "plastic" to "🪣",
+        "crockery" to "🍽️",
+        "construction" to "🧱",
+        "sanitary" to "🚿",
+        "electric" to "💡",
+        "agriculture" to "🌱",
+        "feed" to "🐄",
+        "florist" to "💐",
+        "tailor" to "🧵",
+        "laundry" to "🧺",
+        "salon" to "✂️",
+        "gym" to "🏋️",
+        "photography" to "📷",
+        "printing" to "🖨️",
+        "courier" to "📦",
+        "travel" to "✈️",
+        "gift" to "🎁",
+        "other" to "🏪"
+    )
+
+    private fun createCategoryIcon(emoji: String): Bitmap {
         val size = 96
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(22, 120, 74); style = Paint.Style.FILL }
-        canvas.drawCircle(48f, 45f, 39f, paint)
-        paint.color = android.graphics.Color.WHITE
-        val roof = Path().apply { moveTo(23f, 43f); lineTo(48f, 23f); lineTo(73f, 43f); close() }
-        canvas.drawPath(roof, paint)
-        canvas.drawRect(29f, 42f, 67f, 68f, paint)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.FILL }
+        canvas.drawCircle(48f, 48f, 43f, paint)
         paint.color = android.graphics.Color.rgb(22, 120, 74)
-        canvas.drawRect(44f, 51f, 53f, 68f, paint)
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 54f
+        canvas.drawText(emoji, 48f, 66f, paint)
         return bitmap
     }
 
@@ -182,6 +233,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
         val features = shops.map { shop ->
             Feature.fromGeometry(Point.fromLngLat(shop.longitude, shop.latitude)).apply {
                 addStringProperty("name", shop.name)
+                addStringProperty("icon", "ak-shop-${shop.category.takeIf { categoryIcons.containsKey(it) } ?: "other"}")
             }
         }
         (mapStyle?.getSource("ak-shops") as? GeoJsonSource)
