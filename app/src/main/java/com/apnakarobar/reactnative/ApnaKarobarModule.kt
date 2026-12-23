@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import com.apnakarobar.data.Shop
 import com.apnakarobar.data.ShopDatabase
 import com.apnakarobar.data.Product
+import com.apnakarobar.data.ShopTransaction
 import com.facebook.react.ReactPackage
 import com.apnakarobar.data.BackupManager
 import com.facebook.react.bridge.ActivityEventListener
@@ -107,6 +108,45 @@ class ApnaKarobarModule(private val appContext: ReactApplicationContext) :
     fun deleteShop(shopId: Double, promise: Promise) {
         try { database.deleteShop(shopId.toLong()); promise.resolve(null) }
         catch (error: Exception) { promise.reject("SHOP_DELETE_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun getShopTransactions(shopId: Double, promise: Promise) {
+        try {
+            require(shopId > 0 && shopId % 1.0 == 0.0) { "Shop ID invalid hai." }
+            val rows = Arguments.createArray()
+            database.getTransactions(shopId.toLong()).forEach { transaction ->
+                rows.pushMap(Arguments.createMap().apply {
+                    putDouble("id", transaction.id.toDouble())
+                    putDouble("shopId", transaction.shopId.toDouble())
+                    putString("type", transaction.type)
+                    putDouble("amount", transaction.amount)
+                    putDouble("quantity", transaction.quantity)
+                    putDouble("unitPrice", transaction.unitPrice)
+                    putString("note", transaction.note)
+                    putDouble("createdAt", transaction.createdAt.toDouble())
+                })
+            }
+            promise.resolve(rows)
+        } catch (error: Exception) { promise.reject("TRANSACTION_READ_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun addShopSale(shopId: Double, amount: Double, quantity: Double, unitPrice: Double, note: String, promise: Promise) {
+        try {
+            require(shopId > 0 && amount.isFinite() && amount > 0 && quantity.isFinite() && quantity >= 0 && unitPrice.isFinite() && unitPrice >= 0)
+            database.addSale(shopId.toLong(), amount, quantity, unitPrice, note)
+            promise.resolve(null)
+        } catch (error: Exception) { promise.reject("SALE_SAVE_FAILED", error.message, error) }
+    }
+
+    @ReactMethod
+    fun addShopPayment(shopId: Double, amount: Double, note: String, promise: Promise) {
+        try {
+            require(shopId > 0 && amount.isFinite() && amount > 0) { "Payment amount valid hona chahiye." }
+            database.addPayment(shopId.toLong(), amount, note)
+            promise.resolve(null)
+        } catch (error: Exception) { promise.reject("PAYMENT_SAVE_FAILED", error.message, error) }
     }
 
     @ReactMethod
