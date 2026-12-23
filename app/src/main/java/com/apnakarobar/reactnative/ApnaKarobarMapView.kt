@@ -32,13 +32,6 @@ import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
-import org.maplibre.android.style.layers.PropertyFactory.iconImage
-import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.layers.PropertyFactory.textColor
-import org.maplibre.android.style.layers.PropertyFactory.textField
-import org.maplibre.android.style.layers.PropertyFactory.textOffset
-import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -107,17 +100,13 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 mapStyle = style
                 style.addSource(GeoJsonSource("ak-shops", FeatureCollection.fromFeatures(emptyList<Feature>())))
                 style.addSource(GeoJsonSource("ak-pending", FeatureCollection.fromFeatures(emptyList<Feature>())))
-                categoryIcons.forEach { (category, emoji) -> style.addImage("ak-shop-$category", createCategoryIcon(emoji)) }
-                style.addLayer(SymbolLayer("ak-shop-points", "ak-shops").withProperties(
-                    iconImage(Expression.get("icon")), iconAllowOverlap(true)
+                style.addLayer(CircleLayer("ak-shop-points", "ak-shops").withProperties(
+                    circleColor("#E53935"), circleRadius(8f),
+                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)
                 ))
                 style.addLayer(CircleLayer("ak-pending-dot", "ak-pending").withProperties(
                     circleColor("#E53935"), circleRadius(9f),
                     circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)
-                ))
-                style.addLayer(SymbolLayer("ak-shop-labels", "ak-shops").withProperties(
-                    textField("{name}"), textSize(11f), textColor("#18352A"),
-                    textOffset(arrayOf(0f, 1.4f))
                 ))
                 map.addOnMapClickListener { point ->
                     val payload = Arguments.createMap().apply {
@@ -191,72 +180,6 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
             }) clearPendingPin()
     }
 
-    private val categoryIcons = mapOf(
-        "grocery" to "🛒",
-        "supermarket" to "🏬",
-        "bakery" to "🥐",
-        "sweets" to "🍬",
-        "restaurant" to "🍽️",
-        "cafe" to "☕",
-        "fast-food" to "🍔",
-        "fruit" to "🍎",
-        "vegetables" to "🥦",
-        "meat" to "🥩",
-        "fish" to "🐟",
-        "dairy" to "🥛",
-        "medical" to "💊",
-        "clinic" to "🩺",
-        "mobile" to "📱",
-        "electronics" to "🔌",
-        "computer" to "💻",
-        "hardware" to "🔧",
-        "paint" to "🎨",
-        "auto-parts" to "🚗",
-        "motorcycle" to "🏍️",
-        "tyres" to "🛞",
-        "petrol" to "⛽",
-        "clothing" to "👕",
-        "shoes" to "👟",
-        "cosmetics" to "💄",
-        "jewellery" to "💍",
-        "optical" to "👓",
-        "books" to "📚",
-        "toys" to "🧸",
-        "furniture" to "🛋️",
-        "home" to "🏠",
-        "plastic" to "🪣",
-        "crockery" to "🍽️",
-        "construction" to "🧱",
-        "sanitary" to "🚿",
-        "electric" to "💡",
-        "agriculture" to "🌱",
-        "feed" to "🐄",
-        "florist" to "💐",
-        "tailor" to "🧵",
-        "laundry" to "🧺",
-        "salon" to "✂️",
-        "gym" to "🏋️",
-        "photography" to "📷",
-        "printing" to "🖨️",
-        "courier" to "📦",
-        "travel" to "✈️",
-        "gift" to "🎁",
-        "other" to "🏪"
-    )
-
-    private fun createCategoryIcon(emoji: String): Bitmap {
-        val size = 96
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.FILL }
-        canvas.drawCircle(48f, 48f, 43f, paint)
-        paint.color = android.graphics.Color.rgb(22, 120, 74)
-        paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 54f
-        canvas.drawText(emoji, 48f, 66f, paint)
-        return bitmap
-    }
-
     private fun clearPendingPin() {
         pendingPoint = null
         (mapStyle?.getSource("ak-pending") as? GeoJsonSource)
@@ -282,11 +205,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private fun updatePins() {
         if (!mapReady) return
         val features = shops.map { shop ->
-            Feature.fromGeometry(GeoJsonPoint.fromLngLat(shop.longitude, shop.latitude)).apply {
-                addStringProperty("name", shop.name)
-                val category = shop.category.trim().lowercase().takeIf { categoryIcons.containsKey(it) } ?: "other"
-                addStringProperty("icon", "ak-shop-$category")
-            }
+            Feature.fromGeometry(GeoJsonPoint.fromLngLat(shop.longitude, shop.latitude))
         }
         (mapStyle?.getSource("ak-shops") as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
