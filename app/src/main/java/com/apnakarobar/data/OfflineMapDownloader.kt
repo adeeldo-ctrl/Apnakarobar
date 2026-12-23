@@ -51,7 +51,10 @@ object OfflineMapDownloader {
                                 onProgress("Offline map: ${status.completedTileCount} tiles, %.1f MB$progress".format(sizeMb))
                             }
                         }
-                        override fun onError(error: OfflineRegionError) { onProgress("Map download network issue: $error") }
+                        override fun onError(error: OfflineRegionError) {
+                            offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                            onFinished("Map download mein masla aaya: $error")
+                        }
                         override fun mapboxTileCountLimitExceeded(limit: Long) {
                             offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
                             onFinished("Offline tile limit $limit par download rok diya gaya.")
