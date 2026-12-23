@@ -27,6 +27,7 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
@@ -108,7 +109,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 style.addSource(GeoJsonSource("ak-pending", FeatureCollection.fromFeatures(emptyList<Feature>())))
                 categoryIcons.forEach { (category, emoji) -> style.addImage("ak-shop-$category", createCategoryIcon(emoji)) }
                 style.addLayer(SymbolLayer("ak-shop-points", "ak-shops").withProperties(
-                    iconImage("{icon}"), iconAllowOverlap(true)
+                    iconImage(Expression.get("icon")), iconAllowOverlap(true)
                 ))
                 style.addLayer(CircleLayer("ak-pending-dot", "ak-pending").withProperties(
                     circleColor("#E53935"), circleRadius(9f),
@@ -183,6 +184,8 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
             }.getOrNull()
         }
         updatePins()
+        // Saving/updating a shop replaces the temporary red placement pin with its category icon.
+        clearPendingPin()
     }
 
     private val categoryIcons = mapOf(
@@ -249,6 +252,12 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
         paint.textSize = 54f
         canvas.drawText(emoji, 48f, 66f, paint)
         return bitmap
+    }
+
+    private fun clearPendingPin() {
+        pendingPoint = null
+        (mapStyle?.getSource("ak-pending") as? GeoJsonSource)
+            ?.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
     }
 
     private fun updatePendingPin() {
