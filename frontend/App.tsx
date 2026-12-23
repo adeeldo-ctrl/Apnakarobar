@@ -16,7 +16,7 @@ import {SHOP_CATEGORIES, getShopCategory} from './src/data/shopCategories';
 
 type Tab = 'home' | 'shops' | 'inventory' | 'map' | 'settings';
 
-const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void; onMapLongPress?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
+const NativeShopMap = Platform.OS === 'android' ? requireNativeComponent<ViewProps & {shops: Shop[]; userLocation?: {latitude: number; longitude: number} | null; offlineDownloadRequest?: number; onOfflineMapStatus?: (event: {nativeEvent: {message: string; finished: boolean}}) => void; onMapCoordinateTap?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void; onMapLongPress?: (event: {nativeEvent: {latitude: number; longitude: number}}) => void}>('ApnaKarobarMapView') : null;
 
 const distanceMeters = (aLat: number, aLon: number, bLat: number, bLon: number) => {
   const toRadians = (value: number) => value * Math.PI / 180;
@@ -87,6 +87,9 @@ function Field({label, value, onChangeText, keyboardType}: {
 export default function App() {
   const [shops, setShops] = useState<Shop[]>([]);
   const [userLocation, setUserLocation] = useState<{latitude: number; longitude: number} | null>(null);
+  const [offlineDownloadRequest, setOfflineDownloadRequest] = useState(0);
+  const [offlineMapStatus, setOfflineMapStatus] = useState('Map area ko screen par set karke download karein.');
+  const [offlineMapBusy, setOfflineMapBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
@@ -431,7 +434,7 @@ export default function App() {
         </ScrollView>
       ) : tab === 'map' ? (
         <View style={{flex: 1, backgroundColor: palette.canvas}}>
-          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} onMapCoordinateTap={event => {
+          {NativeShopMap ? <NativeShopMap style={{flex: 1}} shops={shops} userLocation={userLocation} offlineDownloadRequest={offlineDownloadRequest} onOfflineMapStatus={event => { setOfflineMapStatus(event.nativeEvent.message); setOfflineMapBusy(!event.nativeEvent.finished); }} onMapCoordinateTap={event => {
             const {latitude, longitude} = event.nativeEvent;
             const nearestShop = shops
               .map(shop => ({shop, distance: distanceMeters(latitude, longitude, shop.latitude, shop.longitude)}))
@@ -454,8 +457,12 @@ export default function App() {
             <ActionButton label="Add shop" kind="primary" icon={<Plus size={16} color="#FFFFFF"/>} onPress={beginAddShop}/>
             <ActionButton label={locating ? 'Locating…' : 'My location'} kind="secondary" icon={<MapPin size={16} color={palette.brand}/>} onPress={centerOnMyLocation}/>
           </View>
-          <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface}}>
+          <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface, gap: 8}}>
             <Text style={styles.shopMetaText}>Map par 3 seconds press karein to red pin lagay aur shop save karein · {shops.length} saved shops</Text>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+              <View style={{flex: 1}}><Text style={styles.shopMetaText}>{offlineMapStatus}</Text></View>
+              <ActionButton label={offlineMapBusy ? 'Downloading…' : 'Save offline area'} kind="secondary" onPress={() => { if (!offlineMapBusy) setOfflineDownloadRequest(value => value + 1); }}/>
+            </View>
           </View>
         </View>
       ) : (
