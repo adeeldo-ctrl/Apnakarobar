@@ -33,8 +33,14 @@ object BackupManager {
         for (index in 0 until shops.length()) {
             val item = shops.getJSONObject(index)
             val path = item.optString("photoPath").takeIf { it.isNotBlank() && it != "null" }
-            val photo = path?.let { File(it) }?.takeIf { it.isFile }
-            if (photo != null) item.put("photoData", Base64.encodeToString(photo.readBytes(), Base64.NO_WRAP))
+            val photoBytes = path?.let { photoPath ->
+                if (photoPath.startsWith("content://")) {
+                    runCatching { context.contentResolver.openInputStream(Uri.parse(photoPath))?.use { it.readBytes() } }.getOrNull()
+                } else {
+                    File(photoPath).takeIf { it.isFile }?.readBytes()
+                }
+            }
+            if (photoBytes != null) item.put("photoData", Base64.encodeToString(photoBytes, Base64.NO_WRAP))
             item.remove("photoPath")
         }
         val plain = root.toString().toByteArray(Charsets.UTF_8)
