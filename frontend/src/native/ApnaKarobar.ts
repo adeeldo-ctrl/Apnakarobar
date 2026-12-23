@@ -16,6 +16,8 @@ export type Shop = {
 
 export type ShopDraft = Pick<Shop, 'name' | 'owner' | 'phone' | 'latitude' | 'longitude' | 'notes'> & {photoPath?: string | null; category: string};
 
+export type ShopTransaction = { id: number; shopId: number; type: string; amount: number; quantity: number; unitPrice: number; note: string; createdAt: number; };
+
 export type Product = {
   id: number;
   name: string;
@@ -37,6 +39,9 @@ type ApnaKarobarNativeModule = {
   saveShop(shop: ShopDraft): Promise<number>;
   updateShop(shop: Shop): Promise<void>;
   deleteShop(shopId: number): Promise<void>;
+  getShopTransactions(shopId: number): Promise<ShopTransaction[]>;
+  addShopSale(shopId: number, amount: number, quantity: number, unitPrice: number, note: string): Promise<void>;
+  addShopPayment(shopId: number, amount: number, note: string): Promise<void>;
   getProducts(): Promise<Product[]>;
   saveProduct(product: ProductDraft): Promise<number>;
   adjustStock(productId: number, quantity: number, type: 'IN' | 'OUT', note: string): Promise<void>;
@@ -70,6 +75,18 @@ export const businessStore = {
   async deleteShop(shopId: number): Promise<void> {
     if (!native) throw new Error('Android data bridge abhi connect nahi hua.');
     return native.deleteShop(shopId);
+  },
+  async getShopTransactions(shopId: number): Promise<ShopTransaction[]> {
+    if (!native) return [];
+    return native.getShopTransactions(shopId);
+  },
+  async addShopSale(shopId: number, amount: number, quantity: number, unitPrice: number, note: string): Promise<void> {
+    if (!native) throw new Error('Sales bridge abhi connect nahi hua.');
+    return native.addShopSale(shopId, amount, quantity, unitPrice, note);
+  },
+  async addShopPayment(shopId: number, amount: number, note: string): Promise<void> {
+    if (!native) throw new Error('Payment bridge abhi connect nahi hua.');
+    return native.addShopPayment(shopId, amount, note);
   },
   async getProducts(): Promise<Product[]> {
     if (!native) return [];
