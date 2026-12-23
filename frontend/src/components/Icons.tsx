@@ -4,7 +4,7 @@ import Svg, {Circle, Line, Path, Polyline, Rect} from 'react-native-svg';
 type IconProps = {size?: number; color?: string; strokeWidth?: number};
 type IconName =
   | 'arrow-down-left' | 'arrow-up-right' | 'bell' | 'chevron-right'
-  | 'circle-help' | 'compass' | 'layout-dashboard' | 'map-pin'
+  | 'circle-help' | 'compass' | 'download' | 'layout-dashboard' | 'map-pin'
   | 'moon' | 'plus' | 'search' | 'settings' | 'store' | 'sun'
   | 'wallet' | 'x';
 
@@ -16,6 +16,7 @@ function Icon({name, size = 20, color = '#78857D', strokeWidth = 1.8}: IconProps
     case 'arrow-up-right': drawing = <><Path d="M7 17 17 7"/><Path d="M7 7h10v10"/></>; break;
     case 'bell': drawing = <><Path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><Path d="M10 21h4"/></>; break;
     case 'chevron-right': drawing = <Path d="m9 18 6-6-6-6"/>; break;
+    case 'download': drawing = <><Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><Path d="m7 10 5 5 5-5"/><Path d="M12 15V3"/></>; break;
     case 'circle-help': drawing = <><Circle cx="12" cy="12" r="9"/><Path d="M9.6 9a2.5 2.5 0 1 1 4.2 1.8c-1.1 1-1.8 1.2-1.8 2.7"/><Path d="M12 17h.01"/></>; break;
     case 'compass': drawing = <><Circle cx="12" cy="12" r="9"/><Path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></>; break;
     case 'layout-dashboard': drawing = <><Rect x="3" y="3" width="8" height="8" rx="1.5"/><Rect x="13" y="3" width="8" height="5" rx="1.5"/><Rect x="13" y="10" width="8" height="11" rx="1.5"/><Rect x="3" y="13" width="8" height="8" rx="1.5"/></>; break;
@@ -39,6 +40,7 @@ export const Bell = makeIcon('bell');
 export const ChevronRight = makeIcon('chevron-right');
 export const CircleHelp = makeIcon('circle-help');
 export const Compass = makeIcon('compass');
+export const Download = makeIcon('download');
 export const LayoutDashboard = makeIcon('layout-dashboard');
 export const MapPin = makeIcon('map-pin');
 export const Moon = makeIcon('moon');
