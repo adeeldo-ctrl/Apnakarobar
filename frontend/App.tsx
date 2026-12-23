@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
-  ArrowDownLeft, ArrowUpRight, Bell, ChevronRight, CircleHelp, Compass,
+  ArrowDownLeft, ArrowUpRight, Bell, ChevronRight, CircleHelp, Compass, Download,
   LayoutDashboard, MapPin, Moon, Plus, Search, Settings,
   Store, Sun, Wallet, X,
 } from './src/components/Icons';
@@ -488,7 +488,7 @@ export default function App() {
           <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface, gap: 8}}>
             <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
               <View style={{flex: 1}}><Text style={styles.shopMetaText}>{offlineMapStatus}</Text></View>
-              <ActionButton label={offlineMapBusy ? 'Downloading…' : 'Save offline area'} kind="secondary" onPress={() => { if (!offlineMapBusy) setOfflineDownloadRequest(value => value + 1); }}/>
+              <ActionButton label={offlineMapBusy ? 'Downloading…' : 'Download offline map'} kind="secondary" icon={<Download size={16} color={palette.brand}/>} onPress={() => { if (!offlineMapBusy) setOfflineDownloadRequest(value => value + 1); }}/>
             </View>
           </View>
         </View>
