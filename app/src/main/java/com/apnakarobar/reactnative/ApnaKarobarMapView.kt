@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.widget.FrameLayout
+import com.apnakarobar.data.OfflineMapDownloader
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.uimanager.events.RCTEventEmitter
@@ -50,6 +51,7 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
     private var pendingCenter: LatLng? = null
     private var shops: List<ShopPin> = emptyList()
     private var mapReady = false
+    private var lastOfflineRequest = 0
     private val pressHandler = Handler(Looper.getMainLooper())
     private var pressStartX = 0f
     private var pressStartY = 0f
@@ -133,6 +135,34 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
                 }
             }
         }
+    }
+
+    fun requestOfflineMap(requestId: Int) {
+        if (requestId <= 0 || requestId == lastOfflineRequest) return
+        lastOfflineRequest = requestId
+        val map = nativeMap
+        if (!mapReady || map == null) {
+            emitOfflineStatus("Map abhi load ho raha hai. Thori dair baad dobara try karein.", true)
+            return
+        }
+        val bounds = runCatching { map.projection.visibleRegion.latLngBounds }.getOrNull()
+        if (bounds == null) {
+            emitOfflineStatus("Map ka selected area read nahi ho saka.", true)
+            return
+        }
+        emitOfflineStatus("Offline map download shuru ho raha hai…", false)
+        OfflineMapDownloader.start(context, bounds,
+            onProgress = { message -> emitOfflineStatus(message, false) },
+            onFinished = { message -> emitOfflineStatus(message, true) }
+        )
+    }
+
+    private fun emitOfflineStatus(message: String, finished: Boolean) {
+        (context as? ThemedReactContext)?.getJSModule(RCTEventEmitter::class.java)
+            ?.receiveEvent(id, "topOfflineMapStatus", Arguments.createMap().apply {
+                putString("message", message)
+                putBoolean("finished", finished)
+            })
     }
 
     fun centerOn(latitude: Double, longitude: Double) {
@@ -253,6 +283,8 @@ class ApnaKarobarMapViewManager : SimpleViewManager<ApnaKarobarMapView>() {
     override fun createViewInstance(context: ThemedReactContext) = ApnaKarobarMapView(context)
     @ReactProp(name = "shops")
     fun setShops(view: ApnaKarobarMapView, shops: ReadableArray?) = view.setShopPins(shops)
+    @ReactProp(name = "offlineDownloadRequest")
+    fun setOfflineDownloadRequest(view: ApnaKarobarMapView, requestId: Int) = view.requestOfflineMap(requestId)
     @ReactProp(name = "userLocation")
     fun setUserLocation(view: ApnaKarobarMapView, location: com.facebook.react.bridge.ReadableMap?) {
         if (location == null || location.isNull("latitude") || location.isNull("longitude")) return
@@ -260,7 +292,8 @@ class ApnaKarobarMapViewManager : SimpleViewManager<ApnaKarobarMapView>() {
     }
     override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> = mutableMapOf(
         "topMapCoordinateTap" to mutableMapOf("registrationName" to "onMapCoordinateTap"),
-        "topMapLongPress" to mutableMapOf("registrationName" to "onMapLongPress")
+        "topMapLongPress" to mutableMapOf("registrationName" to "onMapLongPress"),
+        "topOfflineMapStatus" to mutableMapOf("registrationName" to "onOfflineMapStatus")
     )
     override fun onDropViewInstance(view: ApnaKarobarMapView) {
         view.dispose()
