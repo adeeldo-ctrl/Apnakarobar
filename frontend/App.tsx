@@ -486,7 +486,6 @@ export default function App() {
             </ScrollView>
           </View>}
           <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface, gap: 8}}>
-            <Text style={styles.shopMetaText}>Map par 3 seconds press karein to red pin lagay aur shop save karein · {shops.length} saved shops</Text>
             <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
               <View style={{flex: 1}}><Text style={styles.shopMetaText}>{offlineMapStatus}</Text></View>
               <ActionButton label={offlineMapBusy ? 'Downloading…' : 'Save offline area'} kind="secondary" onPress={() => { if (!offlineMapBusy) setOfflineDownloadRequest(value => value + 1); }}/>
