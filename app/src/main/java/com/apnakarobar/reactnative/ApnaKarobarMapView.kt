@@ -184,8 +184,11 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
             }.getOrNull()
         }
         updatePins()
-        // Saving/updating a shop replaces the temporary red placement pin with its category icon.
-        clearPendingPin()
+        // Clear the temporary pin only after the newly saved shop appears at that location.
+        val pending = pendingPoint
+        if (pending != null && shops.any { shop ->
+                distanceMeters(shop.latitude, shop.longitude, pending.latitude, pending.longitude) <= 35.0
+            }) clearPendingPin()
     }
 
     private val categoryIcons = mapOf(
@@ -267,12 +270,22 @@ class ApnaKarobarMapView(context: Context) : FrameLayout(context) {
             ?.setGeoJson(FeatureCollection.fromFeature(feature))
     }
 
+    private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+        return 6_371_000.0 * 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    }
+
     private fun updatePins() {
         if (!mapReady) return
         val features = shops.map { shop ->
             Feature.fromGeometry(GeoJsonPoint.fromLngLat(shop.longitude, shop.latitude)).apply {
                 addStringProperty("name", shop.name)
-                addStringProperty("icon", "ak-shop-${shop.category.takeIf { categoryIcons.containsKey(it) } ?: "other"}")
+                val category = shop.category.trim().lowercase().takeIf { categoryIcons.containsKey(it) } ?: "other"
+                addStringProperty("icon", "ak-shop-$category")
             }
         }
         (mapStyle?.getSource("ak-shops") as? GeoJsonSource)
