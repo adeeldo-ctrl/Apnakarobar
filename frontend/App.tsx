@@ -10,7 +10,7 @@ import {
   LayoutDashboard, MapPin, Moon, Plus, Search, Settings,
   Store, Sun, Wallet, X,
 } from './src/components/Icons';
-import {businessStore, Product, ProductDraft, Shop, ShopDraft} from './src/native/ApnaKarobar';
+import {businessStore, Product, ProductDraft, Shop, ShopDraft, ShopTransaction} from './src/native/ApnaKarobar';
 import {palette, radius, spacing} from './src/theme';
 import {SHOP_CATEGORIES, getShopCategory} from './src/data/shopCategories';
 
@@ -112,6 +112,11 @@ export default function App() {
   const [addVisible, setAddVisible] = useState(false);
   const [detailVisible, setDetailVisible] = useState(false);
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
+  const [selectedTransactions, setSelectedTransactions] = useState<ShopTransaction[]>([]);
+  const [ledgerMode, setLedgerMode] = useState<'SALE' | 'PAYMENT'>('SALE');
+  const [ledgerVisible, setLedgerVisible] = useState(false);
+  const [ledgerSaving, setLedgerSaving] = useState(false);
+  const [ledgerDraft, setLedgerDraft] = useState({amount: '', quantity: '', unitPrice: '', note: ''});
   const [editingShopId, setEditingShopId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState({name: '', owner: '', phone: '', latitude: '24.8607', longitude: '67.0011', notes: '', photoPath: null as string | null, category: 'other'});
@@ -216,7 +221,33 @@ export default function App() {
     setDraft({name: '', owner: '', phone: '', latitude: String(userLocation?.latitude ?? 24.8607), longitude: String(userLocation?.longitude ?? 67.0011), notes: '', photoPath: null, category: 'other'});
     setAddVisible(true);
   };
-  const openShop = (shop: Shop) => { setSelectedShop(shop); setDetailVisible(true); };
+  const openShop = (shop: Shop) => {
+    setSelectedShop(shop); setDetailVisible(true);
+    businessStore.getShopTransactions(shop.id).then(setSelectedTransactions).catch(error =>
+      Alert.alert('Ledger load nahi hua', error instanceof Error ? error.message : 'Dobara koshish karein.'));
+  };
+  const beginLedgerEntry = (mode: 'SALE' | 'PAYMENT') => {
+    setLedgerMode(mode); setLedgerDraft({amount: '', quantity: '', unitPrice: '', note: ''}); setLedgerVisible(true);
+  };
+  const saveLedgerEntry = async () => {
+    if (!selectedShop || ledgerSaving) return;
+    const amount = Number(ledgerDraft.amount);
+    const quantity = Number(ledgerDraft.quantity || 0);
+    const unitPrice = Number(ledgerDraft.unitPrice || 0);
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        (ledgerMode === 'SALE' && (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(unitPrice) || unitPrice < 0))) {
+      Alert.alert('Amount check karein', 'Amount zero se zyada hona chahiye; quantity aur rate valid honay chahiye.'); return;
+    }
+    setLedgerSaving(true);
+    try {
+      if (ledgerMode === 'SALE') await businessStore.addShopSale(selectedShop.id, amount, quantity, unitPrice, ledgerDraft.note.trim());
+      else await businessStore.addShopPayment(selectedShop.id, amount, ledgerDraft.note.trim());
+      const [freshShops, history] = await Promise.all([businessStore.getShops(), businessStore.getShopTransactions(selectedShop.id)]);
+      setShops(freshShops); setSelectedShop(freshShops.find(item => item.id === selectedShop.id) || selectedShop);
+      setSelectedTransactions(history); setLedgerVisible(false);
+    } catch (error) { Alert.alert('Entry save nahi hui', error instanceof Error ? error.message : 'Dobara koshish karein.'); }
+    finally { setLedgerSaving(false); }
+  };
   const editSelectedShop = () => {
     if (!selectedShop) return;
     setDraft({
@@ -544,6 +575,22 @@ export default function App() {
         </KeyboardAvoidingView>
       </Modal>
 
+      <Modal visible={ledgerVisible} animationType="slide" transparent onRequestClose={() => setLedgerVisible(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalRoot}>
+          <Pressable style={styles.modalScrim} onPress={() => !ledgerSaving && setLedgerVisible(false)}/>
+          <View style={styles.sheet}>
+            <View style={styles.sheetHandle}/>
+            <View style={styles.sheetHeader}><View><Text style={styles.sheetTitle}>{ledgerMode === 'SALE' ? 'Record sale' : 'Receive payment'}</Text><Text style={styles.sheetSub}>{selectedShop?.name}</Text></View><Pressable onPress={() => setLedgerVisible(false)} style={styles.closeButton}><X size={19} color={palette.ink}/></Pressable></View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Field label="Amount (PKR) *" value={ledgerDraft.amount} keyboardType="decimal-pad" onChangeText={amount => setLedgerDraft(current => ({...current, amount}))}/>
+              {ledgerMode === 'SALE' && <View style={styles.fieldRow}><View style={{flex: 1}}><Field label="Quantity" value={ledgerDraft.quantity} keyboardType="decimal-pad" onChangeText={quantity => setLedgerDraft(current => ({...current, quantity}))}/></View><View style={{flex: 1}}><Field label="Unit price" value={ledgerDraft.unitPrice} keyboardType="decimal-pad" onChangeText={unitPrice => setLedgerDraft(current => ({...current, unitPrice}))}/></View></View>}
+              <Field label="Note / reference" value={ledgerDraft.note} onChangeText={note => setLedgerDraft(current => ({...current, note}))}/>
+              <View style={styles.sheetActions}><ActionButton label="Cancel" kind="secondary" onPress={() => setLedgerVisible(false)}/><View style={{flex: 1}}/><ActionButton label={ledgerSaving ? 'Saving…' : 'Save entry'} onPress={saveLedgerEntry}/></View>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <Modal visible={detailVisible && selectedShop !== null} animationType="slide" transparent onRequestClose={() => setDetailVisible(false)}>
         <View style={styles.modalRoot}>
           <Pressable style={styles.modalScrim} onPress={() => setDetailVisible(false)}/>
@@ -563,6 +610,17 @@ export default function App() {
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Total sales</Text><Text style={styles.detailValue}>{money(selectedShop.totalSales)}</Text></View>
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Received</Text><Text style={styles.detailValue}>{money(selectedShop.totalPaid)}</Text></View>
               <View style={styles.detailRow}><Text style={styles.fieldLabel}>Outstanding</Text><Text style={[styles.detailValue, {color: palette.amber}]}>{money(Math.max(0, selectedShop.totalSales - selectedShop.totalPaid))}</Text></View>
+              <View style={{flexDirection: 'row', gap: 8, marginVertical: 12}}>
+                <View style={{flex: 1}}><ActionButton label="Add sale" onPress={() => beginLedgerEntry('SALE')} /></View>
+                <View style={{flex: 1}}><ActionButton label="Receive payment" kind="secondary" onPress={() => beginLedgerEntry('PAYMENT')} /></View>
+              </View>
+              <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Transaction history</Text><Text style={styles.sectionHint}>{selectedTransactions.length} entries</Text></View>
+              {selectedTransactions.length === 0 ? <Text style={styles.shopMetaText}>Abhi koi sale ya payment record nahi.</Text> : selectedTransactions.map(transaction => (
+                <View key={transaction.id} style={[styles.detailRow, {alignItems: 'flex-start'}]}>
+                  <View style={{flex: 1}}><Text style={styles.shopName}>{transaction.type === 'SALE' ? 'Sale' : 'Payment received'}</Text><Text style={styles.shopMetaText}>{new Date(transaction.createdAt).toLocaleString()} {transaction.note ? '· ' + transaction.note : ''}</Text></View>
+                  <Text style={[styles.detailValue, {color: transaction.type === 'SALE' ? palette.amber : palette.brand}]}>{transaction.type === 'SALE' ? '+' : '−'}{money(transaction.amount)}</Text>
+                </View>
+              ))}
               {!!selectedShop.notes && <View style={styles.detailRow}><Text style={styles.fieldLabel}>Notes</Text><Text style={styles.detailValue}>{selectedShop.notes}</Text></View>}
               <View style={styles.detailActions}>
                 <ActionButton label="Directions" onPress={async () => {
