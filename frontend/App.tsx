@@ -90,6 +90,8 @@ export default function App() {
   const [offlineDownloadRequest, setOfflineDownloadRequest] = useState(0);
   const [offlineMapStatus, setOfflineMapStatus] = useState('Map area ko screen par set karke download karein.');
   const [offlineMapBusy, setOfflineMapBusy] = useState(false);
+  const [mapSearchVisible, setMapSearchVisible] = useState(false);
+  const [mapSearchQuery, setMapSearchQuery] = useState('');
   const [locating, setLocating] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
@@ -176,6 +178,11 @@ export default function App() {
   const filtered = useMemo(() => shops.filter(shop =>
     [shop.name, shop.owner, shop.phone].some(value => value.toLowerCase().includes(query.toLowerCase()))
   ), [shops, query]);
+
+  const mapSearchResults = useMemo(() => {
+    const term = mapSearchQuery.trim().toLowerCase();
+    return shops.filter(shop => !term || [shop.name, shop.owner, shop.phone].some(value => value.toLowerCase().includes(term)));
+  }, [shops, mapSearchQuery]);
 
   const filteredProducts = useMemo(() => products.filter(product => {
     const term = inventoryQuery.trim().toLowerCase();
@@ -454,9 +461,30 @@ export default function App() {
             </View>
           )}
           <View style={{position: 'absolute', top: 14, left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between', zIndex: 10}}>
-            <ActionButton label="Add shop" kind="primary" icon={<Plus size={16} color="#FFFFFF"/>} onPress={beginAddShop}/>
+            <View style={{flexDirection: 'row', gap: 8}}>
+              <ActionButton label="Add shop" kind="primary" icon={<Plus size={16} color="#FFFFFF"/>} onPress={beginAddShop}/>
+              <ActionButton label="Find shop" kind="secondary" icon={<Search size={16} color={palette.brand}/>} onPress={() => setMapSearchVisible(value => !value)}/>
+            </View>
             <ActionButton label={locating ? 'Locating…' : 'My location'} kind="secondary" icon={<MapPin size={16} color={palette.brand}/>} onPress={centerOnMyLocation}/>
           </View>
+          {mapSearchVisible && <View style={{position: 'absolute', top: 68, left: 14, right: 14, zIndex: 20, backgroundColor: palette.surface, borderRadius: 16, borderWidth: 1, borderColor: palette.line, padding: 10, maxHeight: 300, elevation: 8}}>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 11, backgroundColor: palette.canvas}}>
+              <Search size={16} color={palette.muted}/>
+              <TextInput value={mapSearchQuery} onChangeText={setMapSearchQuery} placeholder="Shop name, owner ya phone search karein" placeholderTextColor={palette.muted} style={{flex: 1, color: palette.ink, paddingVertical: 9, fontSize: 12}}/>
+              <Pressable onPress={() => {setMapSearchQuery(''); setMapSearchVisible(false);}}><X size={17} color={palette.muted}/></Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{maxHeight: 235}}>
+              {mapSearchResults.length === 0 ? <Text style={{padding: 14, color: palette.muted, fontSize: 12}}>Koi shop nahi mili.</Text> : mapSearchResults.map(shop => <Pressable key={shop.id} onPress={() => {
+                setUserLocation({latitude: shop.latitude, longitude: shop.longitude});
+                setMapSearchVisible(false);
+                setMapSearchQuery('');
+              }} style={{flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: palette.line}}>
+                <Text style={{fontSize: 20}}>{getShopCategory(shop.category).emoji}</Text>
+                <View style={{flex: 1}}><Text numberOfLines={1} style={{color: palette.ink, fontWeight: '700', fontSize: 13}}>{shop.name}</Text><Text numberOfLines={1} style={{color: palette.muted, fontSize: 11}}>{shop.owner || shop.phone || getShopCategory(shop.category).label}</Text></View>
+                <ChevronRight size={16} color={palette.muted}/>
+              </Pressable>)}
+            </ScrollView>
+          </View>}
           <View style={{paddingHorizontal: 16, paddingVertical: 10, backgroundColor: palette.surface, gap: 8}}>
             <Text style={styles.shopMetaText}>Map par 3 seconds press karein to red pin lagay aur shop save karein · {shops.length} saved shops</Text>
             <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
